@@ -17,12 +17,16 @@
 
 **BradLePiTt** est un orchestrateur IA **100 % terminal**, souverain, multi-LLM et anti-complaisant conçu pour les ingénieurs (Cloud, Architecture, DevSecOps, Backend, Staff/Lead).
 
-Il réunit dans une seule CLI locale rapide (3 dépendances runtime, zéro verrouillage vendeur) :
-- une **étanchéité physique `PRO` / `PERSO`** enforcée en code (non contournable par le LLM) ;
-- des **arbres de dossiers projets hiérarchiques** (3 niveaux) à contexte hérité et mémoire locale ;
-- un **Bouclier DLP Réversible en RAM** qui masque noms clients et secrets avant tout envoi cloud ;
-- un **moteur ReAct Glass-Box**, des **équipes Multi-Agents (Débat Round 2)** et un **Shadow Workspace sandboxé** ;
-- un **serveur MCP natif** pour utiliser Brad directement dans **Claude Code** ou **Cursor**.
+### Pourquoi BradLePiTt existe *(vs Claude Code / ChatGPT / Cursor seuls)* ?
+
+| Problème quotidien d’ingénieur | Outil IA classique seul | Ce que résout BradLePiTt |
+| :--- | :--- | :--- |
+| **Coller du code ou contexte client sensible** | Tout part en clair sur le cloud, risque de mélange Pro / Perso | **Cloison `PRO` / `PERSO` enforcée en code** + **Bouclier DLP réversible en RAM** (secrets détruits, noms clients pseudonymisés vers le cloud puis réhydratés en local) |
+| **Des chats jetables qui oublient tes décisions d’archi** | Historique plat à réexpliquer chaque semaine | **Arbres de dossiers projets 3 niveaux** (`Client/Projet/Lot`) avec décisions épinglées héritées, repo indexé en SQLite FTS5 et capitalisation RAG en 1 touche (`/done`) |
+| **Des LLM complaisants qui valident des idées bancales** | *« Excellente idée ! »* même sur une archi fragile | **ADN anti-complaisant verrouillé**, `brad review` sans pitié sur tes `git diff`, débat Multi-Agents Round 2 et **Shadow Workspace** qui teste les diffs avant d’écrire |
+| **Verrouillage fournisseur & coûts cloud** | 1 seul outil / 1 seul provider | Orchestre **Claude Code + AWS Bedrock SSO + Ollama local (`0 $`)** à la volée, et se branche **en MCP dans Claude Code / Cursor** (`brad claude`) |
+
+> **Sceptique ?** Teste **`brad demo --offline`** juste après l’install : **30 secondes, 0 token, 0 clé API** — tu vois le DLP réversible et les blocages sécurité tourner en direct.
 
 ---
 
