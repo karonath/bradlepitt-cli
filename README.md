@@ -86,17 +86,20 @@ Brad s’affiche dans le terminal, sonde ta machine (**0 token**), détecte Clau
 ⠀⠹⣄⠀⠀⠀⠀⠀⠀⠀⠀⣠⠏⠀
 ⠀⠀⠈⠙⠲⠤⣤⣤⠤⠖⠋⠁⠀⠀
 
-[1/5] Détection automatique des moteurs (0 token)
-  ✓ Claude Code CLI    : détecté (authentifié)
-  ✓ AWS Bedrock        : profil "corp-sso" · région eu-west-3 (SSO)
-  ✓ Ollama local       : 2 modèles locaux prêts (0 $)
+[1/5] Scan de ta machine (0 secret lu)
+  ✓ Claude Code CLI : /usr/local/bin/claude (CLI système)
+  ✓ AWS Bedrock     : corp-sso [SSO] · région eu-west-3
+  ✓ Ollama local    : 2 modèle(s) · 24 Go RAM · recommandé : qwen3:14b
 
-[2/5] Règles d’entreprise PRO / PERSO
-  [1] Bedrock Strict Enterprise (PRO: bedrock + ollama · PERSO: claude-code + ollama)
-  [2] Claude + Bedrock Hybride  (PRO: claude-code + bedrock + ollama)
-  [3] 100 % Local Souverain     (PRO/PERSO: ollama uniquement)
-  [4] Personnalisé              (tu choisis chaque provider)
+[2/5] Règles de ton Vault PRO (propres à ton entreprise)
+  Quels moteurs autorises-tu en mode PRO ?
+    [1] Claude (Claude Code / AWS Bedrock / Anthropic) + Ollama local  (recommandé)
+    [2] AWS Bedrock uniquement + Ollama local (strict entreprise AWS)
+    [3] 100 % Local Ollama uniquement (zéro egress cloud)
+    [4] Sur mesure (choisir provider par provider)
 ```
+
+> **Auto-détection zéro-config :** si **Claude Code (`claude`)** est déjà installé et connecté sur ta machine (dans le `$PATH`, `~/.local/bin`, Homebrew ou embarqué dans tes extensions **VS Code / Cursor**), tu n’as **aucune clé API à saisir** — Brad vérifie uniquement `claude auth status` (sans jamais lire de token interne) et rend `claude-code/haiku`, `sonnet` et `opus` immédiatement disponibles. Même principe pour **AWS Bedrock** (détection automatique de tes profils `~/.aws` & SSO sans lire tes clés) et **Ollama local**.
 
 Toutes tes données personnelles (`policies.yaml`, `calibration.yaml`, `vault-pro/`, `vault-perso/`, `state/`, jeton API `0600`) vivent isolées dans `~/.bradlepitt/` (surchargeable via `BRAD_HOME`).
 
@@ -354,7 +357,7 @@ brad start | brad health | brad daemon [status|install|uninstall]
 
 | Provider | Configuration | Modes typiques | Spécificités |
 | :--- | :--- | :--- | :--- |
-| **Claude Code CLI** | Binaire `claude` déjà authentifié (zéro clé API) | `PRO` / `PERSO` | Streaming natif, Prompt Caching, protection anti-`E2BIG` (`--system-prompt-file`) |
+| **Claude Code CLI** | Auto-détecté (`$PATH`, Homebrew, extensions VS Code/Cursor — zéro clé API) | `PRO` / `PERSO` | Vérification `claude auth status` (0 secret lu), streaming natif, Prompt Caching, anti-`E2BIG` (`--system-prompt-file`) |
 | **AWS Bedrock** | Profil `~/.aws` + `aws sso login` (zéro clé statique) | `PRO` | Inference profiles régionaux automatiques (`eu.*`, `us.*`, `ap.*`), détection SSO expiré |
 | **Ollama (Local 0 $)** | `ollama serve` sur `127.0.0.1:11434` | `PRO` / `PERSO` | Zéro donnée sur le réseau, filtrage `<think>` natif, embeddings locaux RAG 0 $ |
 | **Anthropic API** | Clé dans le coffre local (`chmod 0600`) | `PRO` / `PERSO` | Tool calling natif + Prompt Caching éphémère |
