@@ -442,7 +442,7 @@ export async function handleBradShadowCommand(
 }
 
 /**
- * `brad agents [list|optimize <id>|rollback <id>] [-p]`
+ * `brad agents [list|optimize <id> [--goal "..."] [--with-skills] [--release]|rollback <id> [v]|reset <id>] [-p]`
  */
 export async function handleBradAgentsCommand(
   ctx: CommandContext,
@@ -450,6 +450,9 @@ export async function handleBradAgentsCommand(
 ): Promise<void> {
   const useColor = ctx.useColor ?? shouldUseAnsiColor();
   let mode: Mode | null = null;
+  let goal: string | undefined;
+  let allowSkillForge = false;
+  let autoRelease = false;
   const positional: string[] = [];
 
   for (let i = 0; i < args.length; i += 1) {
@@ -458,6 +461,14 @@ export async function handleBradAgentsCommand(
       mode = args[++i].toLowerCase() === 'pro' ? 'pro' : 'perso';
     } else if (a === '-p' || a === '--pro') {
       mode = 'pro';
+    } else if (a === '--perso') {
+      mode = 'perso';
+    } else if ((a === '-g' || a === '--goal') && args[i + 1]) {
+      goal = args[++i];
+    } else if (a === '--with-skills' || a === '--skills') {
+      allowSkillForge = true;
+    } else if (a === '--release' || a === '--auto-release') {
+      autoRelease = true;
     } else {
       positional.push(a);
     }
@@ -489,43 +500,87 @@ export async function handleBradAgentsCommand(
     return;
   }
 
-  if (sub === 'optimize') {
+  if (sub === 'optimize' || sub === 'train') {
     const agentId = positional[1];
-    if (!agentId) throw new Error('Usage : brad agents optimize <agentId>');
-    const spinner = createBradSpinner(`duel A/B réel sur "${agentId}"…`, { useColor });
+    if (!agentId) {
+      throw new Error('Usage : brad agents optimize <agentId> [--goal "..."] [--with-skills] [--release] [-p]');
+    }
+    const effectiveMode: Mode = mode ?? 'perso';
+    const spinner = createBradSpinner(
+      `duel A/B réel${allowSkillForge ? ' (+ forge/mutation skills)' : ''} sur "${agentId}"…`,
+      { tone: effectiveMode, useColor },
+    );
     let res;
     try {
       res = await ctx.client.requestJson<{
         scoreBefore?: number;
         scoreAfter?: number;
         regressionBlocked?: boolean;
+        releasedVersion?: number;
         changelog?: string;
+        skillMutations?: Array<{ op?: string; name?: string }>;
       }>(`/api/agents/${encodeURIComponent(agentId)}/optimize`, {
         method: 'POST',
-        body: JSON.stringify({ benchmarkMode: 'ab_real', autoRelease: false }),
+        body: JSON.stringify({
+          mode: effectiveMode,
+          ...(goal ? { goal } : {}),
+          benchmarkMode: 'ab_real',
+          allowSkillForge,
+          autoRelease,
+        }),
       });
     } finally {
       spinner.stop();
     }
     console.log(
-      `  Score A/B : ${res.scoreBefore ?? '?'} → ${res.scoreAfter ?? '?'}${res.regressionBlocked ? ' (régression bloquée)' : ''}`,
+      `  Score A/B : ${res.scoreBefore ?? '?'} → ${res.scoreAfter ?? '?'}${res.regressionBlocked ? paint(' (régression bloquée)', CLI_ANSI.amber, useColor) : ''}${res.releasedVersion ? paint(` · publié v${res.releasedVersion}`, CLI_ANSI.emerald, useColor) : ''}`,
     );
+    if (Array.isArray(res.skillMutations) && res.skillMutations.length > 0) {
+      console.log(
+        `  Skills    : ${res.skillMutations.map((m) => `${m.op ?? 'update'}:${m.name ?? '?'}`).join(', ')}`,
+      );
+    }
     if (res.changelog) console.log(`  Changelog : ${res.changelog}`);
     return;
   }
 
   if (sub === 'rollback') {
     const agentId = positional[1];
-    if (!agentId) throw new Error('Usage : brad agents rollback <agentId>');
+    if (!agentId) throw new Error('Usage : brad agents rollback <agentId> [version] [-p]');
+    const effectiveMode: Mode = mode ?? 'perso';
+    let targetVersion = positional[2] ? Number(positional[2]) : NaN;
+    if (!Number.isFinite(targetVersion) || targetVersion < 1) {
+      const list = await ctx.client.requestJson<{
+        agents?: Array<{ id: string; version?: number }>;
+      }>(`/api/agents?mode=${effectiveMode}`);
+      const cur = (list.agents ?? []).find((a) => a.id === agentId);
+      targetVersion = Math.max(1, (cur?.version ?? 2) - 1);
+    }
     await ctx.client.requestJson(`/api/agents/${encodeURIComponent(agentId)}/rollback`, {
       method: 'POST',
-      body: '{}',
+      body: JSON.stringify({ mode: effectiveMode, version: Math.floor(targetVersion) }),
     });
-    console.log(paint(`✓ Rollback effectué pour l’agent "${agentId}".`, CLI_ANSI.emerald, useColor));
+    console.log(
+      paint(`✓ Rollback effectué pour l’agent "${agentId}" → v${Math.floor(targetVersion)}.`, CLI_ANSI.emerald, useColor),
+    );
     return;
   }
 
-  throw new Error('Usage : brad agents [list|optimize <id>|rollback <id>] [-p]');
+  if (sub === 'reset') {
+    const agentId = positional[1];
+    if (!agentId) throw new Error('Usage : brad agents reset <agentId> [-p]');
+    const effectiveMode: Mode = mode ?? 'perso';
+    await ctx.client.requestJson(`/api/agents/${encodeURIComponent(agentId)}/reset`, {
+      method: 'POST',
+      body: JSON.stringify({ mode: effectiveMode }),
+    });
+    console.log(
+      paint(`✓ Reset v1 atomique effectué pour l’agent "${agentId}" (et ses skills mutés).`, CLI_ANSI.emerald, useColor),
+    );
+    return;
+  }
+
+  throw new Error('Usage : brad agents [list|optimize <id> [--with-skills] [--release]|rollback <id> [v]|reset <id>] [-p]');
 }
 
 /**
@@ -790,17 +845,33 @@ export async function handleBradConnectCommand(
 }
 
 /**
- * `brad skills [list|show <nom>]`
+ * `brad skills [list|show <nom>|forge <nom> --desc "..." --body "..." [-p]|delete <nom>]`
  */
 export async function handleBradSkillsCommand(
   ctx: CommandContext,
   args: string[],
 ): Promise<void> {
   const useColor = ctx.useColor ?? shouldUseAnsiColor();
-  const sub = (args[0] ?? 'list').toLowerCase();
+  let scope: 'common' | 'pro' | 'perso' = 'common';
+  let desc = '';
+  let body = '';
+  let filePathArg: string | undefined;
+  const positional: string[] = [];
+
+  for (let i = 0; i < args.length; i += 1) {
+    const a = args[i];
+    if (a === '-p' || a === '--pro') scope = 'pro';
+    else if (a === '--perso') scope = 'perso';
+    else if ((a === '--desc' || a === '-d') && args[i + 1]) desc = args[++i];
+    else if ((a === '--body' || a === '-b') && args[i + 1]) body = args[++i];
+    else if ((a === '--file' || a === '-f') && args[i + 1]) filePathArg = args[++i];
+    else positional.push(a);
+  }
+
+  const sub = (positional[0] ?? 'list').toLowerCase();
 
   if (sub === 'show' || sub === 'read') {
-    const name = args[1];
+    const name = positional[1];
     if (!name) throw new Error('Usage : brad skills show <nom>');
     const doc = await ctx.client.requestJson<{ name: string; body?: string; content?: string }>(
       `/api/skills/${encodeURIComponent(name)}`,
@@ -809,11 +880,56 @@ export async function handleBradSkillsCommand(
     return;
   }
 
+  if (sub === 'forge' || sub === 'create') {
+    const name = positional[1];
+    if (!name) {
+      throw new Error('Usage : brad skills forge <nom> --desc "<description>" (--body "<instructions>" | --file <fichier.md>) [-p|--perso]');
+    }
+    if (!body && filePathArg) {
+      body = fs.readFileSync(path.resolve(filePathArg), 'utf8');
+    }
+    if (!desc || !body) {
+      throw new Error('Les options --desc et --body (ou --file) sont requises pour forger un skill.');
+    }
+    const forged = await ctx.client.requestJson<{ name: string; filePath?: string }>(
+      '/api/skills/forge',
+      {
+        method: 'POST',
+        body: JSON.stringify({ name, description: desc, body, scope }),
+      },
+    );
+    console.log(
+      paint(
+        `✓ Skill "${forged.name}" forgé et chargé à chaud (${forged.filePath ?? scope}).`,
+        CLI_ANSI.emerald,
+        useColor,
+      ),
+    );
+    return;
+  }
+
+  if (sub === 'delete' || sub === 'rm') {
+    const name = positional[1];
+    if (!name) throw new Error('Usage : brad skills delete <nom>');
+    const res = await ctx.client.requestJson<{ deleted?: boolean }>(
+      `/api/skills/${encodeURIComponent(name)}`,
+      { method: 'DELETE' },
+    );
+    console.log(
+      res.deleted
+        ? paint(`✓ Skill forgé "${name}" supprimé.`, CLI_ANSI.amber, useColor)
+        : paint(`Skill forgé "${name}" introuvable (les skills noyau sont immuables).`, CLI_ANSI.gray, useColor),
+    );
+    return;
+  }
+
   const data = await ctx.client.requestJson<{
-    skills?: Array<{ name: string; tier: string; description: string }>;
+    skills?: Array<{ name: string; tier: string; scope?: string; description: string }>;
   }>('/api/skills');
   for (const s of data.skills ?? []) {
-    console.log(`  • ${paint(s.name.padEnd(24), CLI_ANSI.cyan, useColor)} [${s.tier}] ${s.description.slice(0, 72)}`);
+    console.log(
+      `  • ${paint(s.name.padEnd(24), CLI_ANSI.cyan, useColor)} [${s.scope ?? 'common'} · ${s.tier}] ${s.description.slice(0, 68)}`,
+    );
   }
 }
 

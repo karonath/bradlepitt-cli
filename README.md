@@ -242,6 +242,31 @@ Outils & prompts exposés par le serveur MCP : `brad_ask` (avec `folderPath`, `s
 
 ---
 
+### 6. Forger & entraîner tes propres Agents et Skills (A/B + Rollback)
+
+Brad peut **créer, faire évoluer et évaluer ses propres agents spécialisés et skills** sans jamais toucher aux fichiers noyau (qui restent immuables) :
+
+- **Depuis le chat** (`brad pro` / `brad perso`) : demande simplement *« Crée un agent dédié FinOps AWS »* (`agent_forge`) ou *« Forge un skill de revue Terraform »* (`skill_forge`, soumis à validation `[O/n]`).
+- **Depuis la CLI (entraînement A/B anti-régression & rollback)** :
+
+```bash
+# 1. Forger ou consulter un Skill réutilisable (chargé à chaud)
+brad skills forge terraform-audit --desc "Revue sécurité & coûts Terraform" --body "Vérifie state locking, IAM least-privilege et coûts NAT Gateway." -p
+brad skills show terraform-audit
+
+# 2. Entraîner un agent dédié en duel A/B réel (+ forge/mutation automatique de ses skills)
+brad agents optimize finops-aws --with-skills --release -p
+# → Score A/B : 72 → 89 · publié v2 · Skills : create:finops-guardrails
+
+# 3. Revenir instantanément à la version précédente (ou reset v1 atomique agent + skills mutés)
+brad agents rollback finops-aws 1 -p
+brad agents reset finops-aws -p
+```
+
+*(Si le duel A/B détecte une baisse de score, la publication est automatiquement bloquée par le garde-fou anti-régression.)*
+
+---
+
 ## Bibliothèque complète des commandes
 
 ### Les 10 commandes réflexes du quotidien
@@ -307,13 +332,13 @@ brad search "<requête>" [-p] [-F dossier]   # Recherche unifiée Mémoire Hybri
 ```bash
 brad team "<mission>" [-p] [-F dossier] [--agents scout,architect,red-team]
 brad shadow list|diff|apply|discard [runId]
-brad agents list|optimize <id>|rollback <id> [-p]
+brad agents list|optimize <id> [--with-skills] [--release]|rollback <id> [v]|reset <id> [-p]
 ```
 
 #### 4. Mémoire, Skills, Tool-Forge SHA-256 & AI-DLC
 ```bash
 brad mem list|search "<q>"|save "<titre>" "<contenu>"|reindex [-p]
-brad skills list|show <nom>
+brad skills list|show <nom>|forge <nom> --desc "..." --body "..." [-p]|delete <nom>
 brad tools list|run <id> [--input '{...}'] [--file <chemin>] [-p]
 brad aidlc status|verify|close <dossier> [boltId] [-p]
 ```

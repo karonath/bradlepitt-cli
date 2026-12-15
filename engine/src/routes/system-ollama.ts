@@ -825,6 +825,20 @@ export async function handleSystemOllamaRoutes(ctx: RouteContext): Promise<boole
   }
 
   const skillDetailMatch = pathname.match(/^\/api\/skills\/([^/]+)$/);
+  if (method === 'GET' && skillDetailMatch) {
+    const skillName = decodeURIComponent(skillDetailMatch[1]);
+    const found = orchestrator
+      .listSkills()
+      .find((s) => s.name.toLowerCase() === skillName.toLowerCase());
+    if (!found || !fs.existsSync(found.filePath)) {
+      sendJson(res, 404, { error: `Skill introuvable : "${skillName}".` });
+      return true;
+    }
+    const content = fs.readFileSync(found.filePath, 'utf8');
+    sendJson(res, 200, { ...found, content, body: content });
+    return true;
+  }
+
   if (method === 'DELETE' && skillDetailMatch) {
     const skillName = decodeURIComponent(skillDetailMatch[1]);
     const deleted = orchestrator.getMemoryStore().deleteForgedSkill(skillName);

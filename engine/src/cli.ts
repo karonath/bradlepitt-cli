@@ -167,11 +167,11 @@ Tape \`brad help all\` pour la bibliothèque complète des commandes.`);
 3. Multi-Agents (Débat Round 2), Shadow Workspace & Optimizer
   brad team "<mission>" [-p] [-F dossier] [--agents scout,architect,red-team]
   brad shadow list|diff|apply|discard [runId]
-  brad agents list|optimize <id>|rollback <id> [-p]
+  brad agents list|optimize <id> [--with-skills] [--release]|rollback <id> [v]|reset <id> [-p]
 
 4. Cerveau, Mémoire, Skills, Tool-Forge & AI-DLC
   brad mem|memory [list|search <q>|save <titre> <contenu>|reindex] [-p]
-  brad skills [list|show <nom>]
+  brad skills [list|show <nom>|forge <nom> --desc "..." --body "..." [-p]|delete <nom>]
   brad tools [list|run <id> [--input '{...}'] [--file <chemin>]] [-p]
   brad aidlc [status|verify|close] <dossier> [boltId] [-p]
 
