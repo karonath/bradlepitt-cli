@@ -1,0 +1,54 @@
+# Roster d'équipe de sous-agents — BradLePiTt
+# Règle d'or : Brad travaille SEUL par défaut. Il ne mobilise ces spécialistes
+# que lorsque le parallélisme ou la spécialisation apporte un gain démontrable.
+# Chaque exécution diffuse des événements temps réel vers le panneau "Équipe Live" de l'UI.
+
+version: 1
+
+orchestrator:
+  name: BradLePiTt
+  speaksToUser: true
+  consolidatesAndChallenges: true
+
+archetypes:
+  - id: scout
+    displayName: "Éclaireur Veille & Sources"
+    role: "Recherche documentaire, vérification de sources primaires, veille tech/AWS et recoupement daté."
+    defaultModelTier: fast_or_local   # Privilégie un modèle rapide ou local pour maîtriser les tokens
+    access: read_only
+    maxParallel: 2
+
+  - id: architect
+    displayName: "Architecte AI-DLC"
+    role: "Conception système, découpage en Units/Bolts, contrats d'interfaces, analyse de risques techniques."
+    defaultModelTier: primary
+    access: read_only
+    maxParallel: 1
+
+  - id: red-team
+    displayName: "Red-Team Critique"
+    role: "Avocat du diable dédié : traque les incohérences, failles sécurité/confidentialité, angles morts business ou techniques."
+    defaultModelTier: primary
+    access: read_only
+    maxParallel: 1
+
+  - id: builder
+    displayName: "Constructeur Code & Tests"
+    role: "Implémentation d'un Unit/Bolt validé avec ses tests automatisés dans le périmètre fichiers autorisé."
+    defaultModelTier: primary
+    access: workspace_write_only
+    maxParallel: 2
+
+telemetry:
+  streamEventsToUI: true
+  fields:
+    - agentId
+    - displayName
+    - status            # queued | running | waiting_approval | completed | failed | fallback
+    - provider
+    - model
+    - currentAction
+    - toolCallsCount
+    - inputTokens
+    - outputTokens
+    - elapsedMs

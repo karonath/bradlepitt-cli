@@ -1,0 +1,41 @@
+{
+  "name": "@bradlepitt/engine",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/src/index.js",
+  "types": "./dist/src/index.d.ts",
+  "exports": {
+    ".": "./dist/src/index.js",
+    "./policy": "./dist/src/policy-gate.js",
+    "./dlp": "./dist/src/dlp-shield.js",
+    "./dlp-reverser": "./dist/src/dlp-reverser.js",
+    "./context-tree": "./dist/src/folder-store.js",
+    "./memory": "./dist/src/memory-store.js",
+    "./shadow": "./dist/src/shadow-workspace.js",
+    "./team": "./dist/src/team-dispatcher.js",
+    "./tool-forge": "./dist/src/tool-forge.js",
+    "./user-config": "./dist/src/user-config.js",
+    "./avatar": "./dist/src/cli-avatar.js"
+  },
+  "bin": {
+    "brad": "./dist/src/cli.js"
+  },
+  "description": "Moteur multi-LLM souverain et Policy Gate PRO/PERSO pour BradLePiTt",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && node --test dist/tests/*.test.js",
+    "eval": "npm run build && node dist/src/eval-runner.js",
+    "start": "npm run build && node dist/src/server.js"
+  },
+  "dependencies": {
+    "@aws-sdk/client-bedrock-runtime": "^3.750.0",
+    "pdfjs-dist": "^6.5.438",
+    "yaml": "^2.7.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.0",
+    "typescript": "^5.8.0"
+  }
+}

@@ -1,0 +1,106 @@
+# Politiques de sécurité, routage LLM et autonomie — BradLePiTt
+# Ce fichier est lu par le Policy Gate du moteur (enforcement en dur, non contournable par le LLM).
+
+version: 1
+
+session:
+  lockModeOnStart: true           # 1 conversation = 1 mode verrouillé dès la création
+  defaultMode: perso              # Fail-safe : aucun accès PRO tant que PRO n'est pas sélectionné
+  allowSilentFallback: false      # Tout fallback LLM doit être affiché explicitement dans l'UI
+
+modes:
+  pro:
+    label: "PRO"
+    description: "Mode professionnel étanche. Modèles validés entreprise + fallback local uniquement."
+    llm:
+      allowedProviders:
+        - claude-code             # Claude Code CLI déjà connecté sur la machine (zéro-clic)
+        - anthropic               # Claude via API Anthropic entreprise
+        - bedrock                 # Claude via AWS Bedrock (compte entreprise)
+        - ollama                  # Fallback local 100% privé (Qwen 3 / Gemma)
+      deniedProviders:
+        - gemini                  # BLOQUÉ EN DUR en mode PRO
+      defaultChain:
+        - provider: claude-code
+          model: sonnet
+        - provider: bedrock
+          model: anthropic.claude-sonnet-4-5-20250929-v1:0
+        - provider: anthropic
+          model: claude-sonnet-4-5-20250929
+        - provider: ollama
+          model: qwen3:30b-a3b
+      subagentPreferredChain:
+        - provider: bedrock
+          model: anthropic.claude-haiku-4-5-20251001-v1:0
+        - provider: claude-code
+          model: haiku
+        - provider: ollama
+          model: qwen3:30b-a3b
+    connectors:
+      allowedScopes:
+        - common
+        - pro
+      deniedScopes:
+        - perso
+    filesystem:
+      writeDeniedScopes:
+        - perso
+        - generic_repo            # Empêche toute fuite de données PRO dans le repo générique BradLePiTt
+
+  perso:
+    label: "PERSO"
+    description: "Mode personnel. Zéro accès aux outils, fichiers ou mémoire PRO."
+    llm:
+      allowedProviders:
+        - gemini
+        - claude-code
+        - anthropic
+        - ollama
+      deniedProviders: []
+      defaultChain:
+        - provider: gemini
+          model: gemini-2.5-pro
+        - provider: claude-code
+          model: sonnet
+        - provider: anthropic
+          model: claude-sonnet-4-5-20250929
+        - provider: ollama
+          model: qwen3:30b-a3b
+      subagentPreferredChain:
+        - provider: gemini
+          model: gemini-2.5-flash
+        - provider: ollama
+          model: gemma3:12b
+    connectors:
+      allowedScopes:
+        - common
+        - perso
+      deniedScopes:
+        - pro
+    filesystem:
+      readDeniedScopes:
+        - pro
+      writeDeniedScopes:
+        - pro
+
+autonomyTiers:
+  tier0_autonomous:
+    - read_only_mcp
+    - read_only_api
+    - read_local_file
+    - write_private_draft
+    - run_readonly_diagnostic
+  tier1_batch_approval:
+    - write_multiple_private_files
+    - update_local_memory
+    - create_or_update_skill
+    - create_or_update_knowledge
+  tier2_strict_approval:
+    - send_email
+    - send_chat_message
+    - share_or_publish_content
+    - delete_resource
+    - git_push_protected_branch
+    - create_or_merge_pull_request
+    - infra_apply_or_deploy
+    - modify_permissions_or_config

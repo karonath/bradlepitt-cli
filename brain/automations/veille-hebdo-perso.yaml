@@ -1,0 +1,16 @@
+id: veille-hebdo-perso
+name: Veille hebdomadaire Tech & IA (PERSO)
+description: Synthèse hebdomadaire des actualités majeures IA / Cloud / Dev en mode PERSO avec capitalisation optionnelle en mémoire.
+mode: perso
+enabled: false
+trigger:
+  kind: cron
+  expression: "0 9 * * 1"
+depth: balanced
+executionPolicy: flow
+saveToMemory: true
+allowReadOnlyWebSearch: true
+reuseSession: true
+maxDailyRuns: 2
+prompt: |
+  Fais une synthèse ultra-concise (5 points max) des évolutions clés à suivre cette semaine en IA agentique, LLMs locaux (Ollama/Apple Silicon) et outils développeurs. Cite les points concrets et actionnables.

@@ -1,0 +1,25 @@
+# Secrets & environnement
+.env
+.env.*
+*.key
+*.pem
+secrets/
+
+# Coffres privés & mémoire locale (JAMAIS versionnés dans le dépôt générique)
+vault/
+vault-*/
+!vault-template/
+state/
+data/
+*.sqlite
+*.db
+
+# Logs & caches
+logs/
+*.log
+.DS_Store
+
+# Node / TypeScript
+node_modules/
+dist/
+build/

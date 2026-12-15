@@ -1,0 +1,18 @@
+id: brief-matinal-pro
+name: Brief matinal PRO (Mails, Teams & Priorités)
+description: Synthèse matinale concise de tes onglets Outlook / Teams ou MS Graph + 3 priorités du jour (strictement en mode PRO, Claude + Ollama uniquement).
+mode: pro
+enabled: false
+trigger:
+  kind: cron
+  expression: "30 8 * * 1-5"
+depth: balanced
+executionPolicy: flow
+saveToMemory: false
+maxDailyRuns: 3
+prompt: |
+  Prépare mon brief matinal PRO en 6 à 8 lignes maximum :
+  1. Consulte mes mails récents et messages urgents via le connecteur actif (Chrome actuel / MS Graph) si disponible.
+  2. Liste les 3 actions prioritaires aujourd'hui (avec échéances).
+  3. Signale tout blocage ou point d'attention critique.
+  Reste factuel, sans blabla.
