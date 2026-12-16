@@ -273,6 +273,32 @@ brad agents reset finops-aws -p
 
 ---
 
+### 7. Piloter un Knowledge Hub multi-tenant souverain (`brad kb`)
+
+Feature isolée (`engine/src/kb-hub/`, **0 token hors mode `guide`**) pour démarrer une base de connaissances multi-clients MCP HTTP, la brancher sur Claude Code / Cursor en 1 commande, ou préparer une cible **Multi-Nœuds HA / Multi-Lambda AWS** — sans jamais quitter Brad :
+
+```bash
+brad kb demo                                 # Preuve 30s (0 token, 0 résidu) : DLP, grep+FTS5, sas inbox, purge RGPD
+brad kb start ./kb-poc --tenants client-a    # Démarre en arrière-plan + connecte Brad automatiquement
+brad kb claude --profile contributor         # Branche le Knowledge Hub en 1 clic dans ~/.claude.json
+brad kb guide ha -p                          # Brad pilote la cible HA Multi-Lambda étape par étape (zéro sortie)
+```
+
+```text
+DEMO Brad Knowledge Hub — Démo Express (0 token, 0 résidu)
+  ◉ Brad « Un POC multi-tenant avec DLP bloquant, sas inbox pour agents,
+           recherche agentique et purge RGPD en 5 secondes. Pas besoin de
+           40 slides. »
+  ✓ DLP serveur bloquant : secret AWS rejeté avant écriture disque
+  ✓ Recherche serveur : kb_grep=1 hit(s) · kb_search(FTS5)=1 hit(s)
+  ✓ Sas agents autonomes : écriture directe verified/ bloquée · inbox/ -> promu
+  ✓ Purge RGPD tenant "globex" : 2 fichier(s) + 2 entrée(s) FTS5 supprimés (zéro résidu)
+```
+
+👉 Guide illustré complet (OIDC, Data Plane binaire, `doctor --target ha`, kit Terraform HA) : **[docs/knowledge-hub.md](./docs/knowledge-hub.md)**
+
+---
+
 ## Bibliothèque complète des commandes
 
 ### Les 10 commandes réflexes du quotidien
@@ -298,7 +324,7 @@ brad agents reset finops-aws -p
 | :--- | :--- |
 | **Contexte & Dossiers** | `/folder [Client/Lot]` · `/pin [-f] <décision>` · `/search <requête>` · `/handover` |
 | **Moteurs & Agents** | `/model [auto\|n\|nom]` · `/team <mission>` · `/shadow [list\|diff\|apply\|discard]` · `/review [--staged]` · `/depth [express\|balanced\|deep]` |
-| **Mémoire, Outils & Sécu** | `/mem [list\|search\|save]` · `/tools [list\|run <id>]` · `/shield [list\|add\|test]` · `/pro` · `/perso` · `/crisis` · `/cost` |
+| **Mémoire, Outils & Sécu** | `/mem [list\|search\|save]` · `/kb [status\|doctor\|list\|search\|review]` · `/tools [list\|run <id>]` · `/shield [list\|add\|test]` · `/pro` · `/perso` · `/crisis` · `/cost` |
 | **Session** | `/done` (menu 4 options RAG/suppression) · `/clear` · `/exit!` |
 
 ---
