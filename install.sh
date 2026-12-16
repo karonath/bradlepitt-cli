@@ -89,7 +89,7 @@ echo "[BradLePiTt] Build du moteur TypeScript (3 dépendances runtime)..."
 export PATH="$NODE_DIR:$PATH"
 (
   cd "$APP_DIR/engine"
-  if [[ -f package-lock.json && ! -d node_modules ]]; then
+  if [[ -f package-lock.json && ( ! -d node_modules || package-lock.json -nt node_modules/.package-lock.json ) ]]; then
     "$NPM_BIN" ci --no-audit --no-fund
   elif [[ ! -d node_modules ]]; then
     "$NPM_BIN" install --no-audit --no-fund
@@ -113,6 +113,7 @@ EOF
 chmod 755 "$KB_WRAPPER"
 
 echo "[BradLePiTt] Binaires installés : $WRAPPER et $KB_WRAPPER"
+echo "[BradLePiTt] Astuce : pour mettre à jour plus tard depuis n'importe où, tape simplement \`brad update\`."
 if [[ ":$PATH:" != *":$BIN_DIR:"* ]]; then
   echo ""
   echo "  ⚠️  Ajoute $BIN_DIR à ton PATH pour utiliser \`brad\` partout :"

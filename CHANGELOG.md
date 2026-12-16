@@ -4,6 +4,18 @@ Toutes les évolutions majeures du socle générique Terminal-First BradLePiTt s
 
 ---
 
+## [v0.3.1] — 2026-12-16
+
+### Ajouté — Mise à jour en 1 commande (`brad update`)
+* **Commande `brad update [--check|--rebuild|--json]`** (`alias: brad upgrade`) : utilisable depuis n'importe quel répertoire. Détecte automatiquement le dépôt d'installation, vérifie la propreté du working tree (refuse proprement avec conseils si des fichiers trackés sont modifiés), fait `git pull --ff-only`, réinstalle les dépendances uniquement si `package.json`/`package-lock.json` a changé, recompile `engine/` et synchronise les wrappers `brad` et `brad-kb-hub` sans jamais toucher à `~/.bradlepitt/`.
+* **`install.sh` durci** : détecte automatiquement les mises à jour de `package-lock.json` pour relancer `npm ci` quand nécessaire.
+
+### Amélioré — Knowledge Hub (`brad kb`)
+* **Recherche hybride locale (0 $, offline)** : `kb_search` combine désormais BM25 SQLite FTS5 + trigrammes + expansion conceptuelle métier pour retrouver les documents même sur des requêtes synonymiques sans recouvrement lexical exact.
+* **Remédiation DLP unifiée & sortie CLI humaine** : conseils *Solutions proposées par Brad* également affichés sur `brad kb ingest` et `brad kb push`, et sorties colorées lisibles par défaut sur `push`, `rollback` et `tenant` (`--json` conservé pour le scripting).
+
+---
+
 ## [v0.3.0] — 2026-12-16
 
 ### Ajouté — Feature isolée Knowledge Hub (`brad kb` / `@bradlepitt/engine/kb-hub`)

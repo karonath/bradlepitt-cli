@@ -22,6 +22,15 @@ Prérequis : **Node.js ≥ 22**.
 
 `install.sh` compile `engine/` (3 dépendances runtime), installe `~/.local/bin/brad` et lance **`brad setup`** (Brad apparaît en Braille HD, détecte Claude Code / AWS Bedrock / Ollama, et configure tes propres règles `PRO`/`PERSO`, DLP et sarcasme dans `~/.bradlepitt/`).
 
+### Mettre à jour Brad plus tard (1 commande, depuis n'importe quel dossier)
+
+```bash
+brad update --check           # Vérifie sans rien modifier si une nouvelle version est disponible
+brad update                   # Récupère la dernière version, recompile et synchronise les binaires
+```
+
+> **Zéro risque pour tes données :** `brad update` ne touche jamais à `~/.bradlepitt/` (coffre, profils `PRO`/`PERSO`, mémoire, sessions, hubs KB) et s'arrête proprement si tu as des modifications locales non commitées dans le dépôt.
+
 ---
 
 ## 2. Les commandes réflexes du quotidien
@@ -38,6 +47,7 @@ brad kb demo                  # Démo express 30s : Knowledge Hub MCP multi-tena
 brad kb guide -p              # Pilote un Knowledge Hub étape par étape sans sortir de Brad
 brad claude -p                # Branche Brad en MCP dans Claude Code (ton verbatim + dossiers)
 brad check                    # Diagnostic complet 0 token (Bedrock SSO, PolicyGate, DLP, sandbox)
+brad update [--check]         # Met à jour Brad depuis GitHub sans toucher à ~/.bradlepitt
 ```
 
 ---

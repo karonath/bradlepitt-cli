@@ -79,6 +79,23 @@ cd bradlepitt-cli
 
 *(Si `~/.local/bin` n’est pas encore dans ton `PATH`, ajoute `export PATH="$HOME/.local/bin:$PATH"` à ton `~/.zshrc` ou `~/.bashrc`.)*
 
+### Mettre à jour Brad (1 commande, depuis n’importe quel dossier)
+
+```bash
+brad update --check   # Vérifie sans rien modifier si une nouvelle version est disponible
+brad update           # Récupère les nouveautés, recompile et synchronise les binaires
+```
+
+```text
+UPDATE Mis à jour : 96d4e5d → 214c403 (v0.3.1)
+  • 214c403 2026-12-16 — feat(kb-hub,cli): add hybrid concept/trigram search, ingest DLP advice & human CLI output
+  ✓ Moteur TypeScript recompilé
+  ✓ Binaires synchronisés : ~/.local/bin/brad, ~/.local/bin/brad-kb-hub
+  · Tes données privées (~/.bradlepitt, coffre, mémoire, hubs KB) sont restées intactes.
+```
+
+> **Sécurité :** `brad update` ne touche jamais à `~/.bradlepitt/` (coffre, règles `PRO`/`PERSO`, mémoire, sessions, hubs KB) et refuse proprement l’écrasement si tu as des modifications locales non commitées dans ton clone.
+
 ### 2. Onboarding guidé par Brad (`brad init`)
 
 Brad s’affiche dans le terminal, sonde ta machine (**0 token**), détecte Claude Code, tes profils AWS SSO et Ollama, puis configure **tes propres règles** dans `~/.bradlepitt/` (`chmod 0700`) :
@@ -411,6 +428,7 @@ brad kb status | brad kb stop               # Contrôler ou arrêter le serveur 
 brad connect list|test <id>|import <mcp.json> [-p]
 brad auto list|run <id> [-p]                # Automations cron locales
 brad setup                                  # Relance l’assistant de calibrage `brad init`
+brad update [--check|--rebuild]             # Met à jour Brad depuis GitHub sans toucher à ~/.bradlepitt
 brad start | brad health | brad daemon [status|install|uninstall]
 ```
 

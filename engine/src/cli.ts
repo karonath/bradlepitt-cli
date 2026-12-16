@@ -42,6 +42,7 @@ import {
 import { runBradDoctor, runBradInit } from './cli-init.js';
 import { handleBradKbCommand } from './cli-kb.js';
 import { installBradMcpClient, McpInstallTarget } from './cli-mcp-install.js';
+import { handleBradUpdateCommand } from './cli-update.js';
 import { TurnDlpPseudonymizer } from './dlp-reverser.js';
 import { DlpShield } from './dlp-shield.js';
 import { startBradMcpStdioServer } from './mcp-server.js';
@@ -143,7 +144,7 @@ Autres utiles :
   brad setup   · Configurer / recalibrer Brad      brad cost    · FinOps & économies local
   brad shield  · Bouclier DLP réversible           brad team    · Équipe Multi-Agents Round 2
   brad search  · Mémoire Hybride + SQLite FTS5     brad shadow  · Diffs sandboxés Shadow Workspace
-  brad kb      · Knowledge Hub MCP multi-tenant    brad check   · Diagnostic complet 0 token
+  brad kb      · Knowledge Hub MCP multi-tenant    brad update  · Mettre à jour Brad (--check)
 
 Tape \`brad help all\` pour la bibliothèque complète des commandes.`);
     return;
@@ -200,6 +201,7 @@ Tape \`brad help all\` pour la bibliothèque complète des commandes.`);
   brad auto [list|run <id>] [-p]
   brad setup|init                Onboarding & calibrage incarné par Brad (avatar Braille HD)
   brad check|doctor              Diagnostic complet 0 token
+  brad update [--check|--rebuild] Met à jour Brad depuis GitHub, recompile et préserve ~/.bradlepitt
   brad start  |  brad health  |  brad daemon [status|install|uninstall]`);
 }
 
@@ -316,6 +318,8 @@ const KNOWN_COMMANDS = new Set([
   'ask',
   'demo',
   'kb',
+  'update',
+  'upgrade',
 ]);
 
 async function main(): Promise<void> {
@@ -543,6 +547,12 @@ async function main(): Promise<void> {
         { tone: mode, useColor },
       ),
     );
+    return;
+  }
+
+  if (cmd === 'update' || cmd === 'upgrade') {
+    const paths = resolveCliPaths();
+    handleBradUpdateCommand(argv.slice(1), { repoRoot: paths.repoRoot });
     return;
   }
 
