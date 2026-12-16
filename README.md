@@ -40,6 +40,7 @@
 5. [Providers supportés (Claude Code, AWS Bedrock, Ollama…)](#providers-support%C3%A9s)
 6. [Architecture & Framework SDK](#architecture)
 7. [Sécurité, Tests & Évals](#s%C3%A9curit%C3%A9--souverainet%C3%A9)
+8. [FAQ & Dépannage express](./docs/faq.md) · [Index documentation](./docs/README.md)
 
 ---
 
@@ -476,8 +477,8 @@ flowchart LR
 │   ├── src/             # Orchestrateur, PolicyGate, DLP réversible, ReAct, CLI, MCP, Shadow Workspace
 │   │   └── kb-hub/      # Feature isolée Knowledge Hub MCP HTTP multi-tenant (0 couplage cœur)
 │   └── tests/           # 56 suites automatisées (sécurité, ReAct, DLP, MCP, CLI, kb-hub, Shadow)
-├── docs/                # Guides CLI & Knowledge Hub (quickstart-cli.md, knowledge-hub.md)
-├── CHANGELOG.md         # Notes de version (v0.3.0)
+├── docs/                # Documentation (README.md, quickstart-cli.md, knowledge-hub.md, faq.md)
+├── CHANGELOG.md         # Notes de version (v0.3.1)
 ├── vault-template/      # Modèle vierge de coffres PRO / PERSO (hors Git)
 ├── install.sh           # Installeur 1 commande sans sudo
 ├── SECURITY.md          # Modèle de menace, invariants PRO/PERSO et sandbox

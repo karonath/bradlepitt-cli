@@ -29,7 +29,8 @@ brad update --check           # Vérifie sans rien modifier si une nouvelle vers
 brad update                   # Récupère la dernière version, recompile et synchronise les binaires
 ```
 
-> **Zéro risque pour tes données :** `brad update` ne touche jamais à `~/.bradlepitt/` (coffre, profils `PRO`/`PERSO`, mémoire, sessions, hubs KB) et s'arrête proprement si tu as des modifications locales non commitées dans le dépôt.
+> **Zéro risque pour tes données :** `brad update` ne touche jamais à `~/.bradlepitt/` (coffre, profils `PRO`/`PERSO`, mémoire, sessions, hubs KB) et s'arrête proprement si tu as des modifications locales non commitées dans le dépôt.  
+> **Un blocage ou une question (PATH, DLP, Ollama, Claude Code, désinstallation) ?** Consulte la **[FAQ & Dépannage](./faq.md)**.
 
 ---
 
