@@ -13,6 +13,56 @@ export interface SessionIndexEntry {
   messageCount: number;
 }
 
+const EPHEMERAL_KB_PLACEHOLDER =
+  '[contenu KB distant éphémère — consulté en RAM uniquement, non persisté localement]';
+
+/**
+ * Empêche toute copie locale silencieuse sur disque (`state/sessions/*.json`)
+ * des contenus lus depuis un Knowledge Hub distant (règle zéro-copie locale).
+ */
+export function sanitizeSessionForPersistence(session: SessionRecord): SessionRecord {
+  let mutated = false;
+  const sanitizedMessages = session.messages.map((msg) => {
+    if (!msg.executedConnectors || msg.executedConnectors.length === 0) return msg;
+    const hasEphemeral = msg.executedConnectors.some((c) => c.ephemeralRemote);
+    if (!hasEphemeral) return msg;
+    mutated = true;
+    return {
+      ...msg,
+      executedConnectors: msg.executedConnectors.map((c) =>
+        c.ephemeralRemote
+          ? { ...c, outputPreview: EPHEMERAL_KB_PLACEHOLDER }
+          : c,
+      ),
+    };
+  });
+
+  let sanitizedCheckpoint = session.lastReActCheckpoint;
+  if (sanitizedCheckpoint?.agenticTail?.length) {
+    const hasKbBlock = sanitizedCheckpoint.agenticTail.some((item) =>
+      /\bkb_(?:read|grep|search|tree|history|get_download_url)\b/.test(item.content),
+    );
+    if (hasKbBlock) {
+      mutated = true;
+      sanitizedCheckpoint = {
+        ...sanitizedCheckpoint,
+        agenticTail: sanitizedCheckpoint.agenticTail.map((item) =>
+          /\bkb_(?:read|grep|search|tree|history|get_download_url)\b/.test(item.content)
+            ? { ...item, content: EPHEMERAL_KB_PLACEHOLDER }
+            : item,
+        ),
+      };
+    }
+  }
+
+  if (!mutated) return session;
+  return {
+    ...session,
+    messages: sanitizedMessages,
+    ...(sanitizedCheckpoint ? { lastReActCheckpoint: sanitizedCheckpoint } : {}),
+  };
+}
+
 function safeSessionFilename(sessionId: string): string {
   const clean = sessionId.replace(/[^a-zA-Z0-9._-]/g, '_');
   if (!clean || clean === '.' || clean === '..') {
@@ -131,7 +181,7 @@ export class SessionStore {
     if (!this.sessionsDir) return;
     this.ensureDir();
     const target = path.join(this.sessionsDir, safeSessionFilename(session.id));
-    atomicWriteJsonSync(target, session);
+    atomicWriteJsonSync(target, sanitizeSessionForPersistence(session));
     this.writeIndex(allSessions);
   }
 
@@ -140,7 +190,7 @@ export class SessionStore {
     this.ensureDir();
     for (const s of dirtySessions) {
       const target = path.join(this.sessionsDir, safeSessionFilename(s.id));
-      atomicWriteJsonSync(target, s);
+      atomicWriteJsonSync(target, sanitizeSessionForPersistence(s));
     }
     this.writeIndex(allSessions);
   }

@@ -147,7 +147,7 @@ export function canAutoExecuteConnector(
   return policy === 'auto' && !taintedByExternalContent;
 }
 
-const PROTECTED_BRAD_SUBDIRS = ['engine', 'brain', 'state'];
+const PROTECTED_BRAD_SUBDIRS = ['engine', 'brain', 'ui', 'state', 'vscode-extension'];
 
 function resolveRealPathBestEffort(targetPath: string): string {
   try {
@@ -549,6 +549,8 @@ export async function runBradReActLoop(
                   approved: false,
                 },
               );
+              const isEphemeralKbTool =
+                typeof prop.toolName === 'string' && prop.toolName.startsWith('kb_');
               const safePreview = deps.dlpShield.scanText(connRes.outputPreview).redacted;
               taintedByExternalContent = true;
               executedConnectors.push({
@@ -561,6 +563,7 @@ export async function runBradReActLoop(
                 durationMs: connRes.durationMs,
                 outputPreview: safePreview,
                 autonomous: true,
+                ...(isEphemeralKbTool ? { ephemeralRemote: true } : {}),
               });
               deps.emitActivity(
                 actId,
@@ -791,6 +794,8 @@ export async function runBradReActLoop(
             approved: approvedByPolicy,
           },
         );
+        const isEphemeralKbTool =
+          typeof prop.toolName === 'string' && prop.toolName.startsWith('kb_');
         const safePreview = deps.dlpShield.scanText(connRes.outputPreview).redacted;
         taintedByExternalContent = true;
         executedConnectors.push({
@@ -803,6 +808,7 @@ export async function runBradReActLoop(
           durationMs: connRes.durationMs,
           outputPreview: safePreview,
           autonomous: true,
+          ...(isEphemeralKbTool ? { ephemeralRemote: true } : {}),
         });
         deps.emitActivity(
           actId,

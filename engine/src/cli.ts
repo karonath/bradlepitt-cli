@@ -15,6 +15,7 @@ import {
 import {
   buildFolderFullPath,
   createCliApiClient,
+  createTerminalMarkdownStreamer,
   ensureFolderPathViaApi,
   ensureLocalEngineRunning,
   findFolderByPathOrId,
@@ -39,6 +40,7 @@ import {
   runBradDemoShowcase,
 } from './cli-commands.js';
 import { runBradDoctor, runBradInit } from './cli-init.js';
+import { handleBradKbCommand } from './cli-kb.js';
 import { installBradMcpClient, McpInstallTarget } from './cli-mcp-install.js';
 import { TurnDlpPseudonymizer } from './dlp-reverser.js';
 import { DlpShield } from './dlp-shield.js';
@@ -141,6 +143,7 @@ Autres utiles :
   brad setup   · Configurer / recalibrer Brad      brad cost    · FinOps & économies local
   brad shield  · Bouclier DLP réversible           brad team    · Équipe Multi-Agents Round 2
   brad search  · Mémoire Hybride + SQLite FTS5     brad shadow  · Diffs sandboxés Shadow Workspace
+  brad kb      · Knowledge Hub MCP multi-tenant    brad check   · Diagnostic complet 0 token
 
 Tape \`brad help all\` pour la bibliothèque complète des commandes.`);
     return;
@@ -191,6 +194,8 @@ Tape \`brad help all\` pour la bibliothèque complète des commandes.`);
 7. Intégrations & Système
   brad claude|cursor [-p|--perso]  /  brad mcp-install [claude-code|cursor|print] [-p]
   brad mcp-serve [-m pro|perso]  Serveur MCP Stdio souverain (verbatim + dossiers + prompts)
+  brad kb [demo|guide|start|status|stop|claude|cursor|doctor|blueprint|init|serve|connect|list|tree|grep|search|read|write|delete|push|ingest|review|history|rollback|reindex|export|import|audit|tenant]
+                                 Feature isolée Knowledge Hub MCP HTTP multi-tenant (DLP, sas inbox, RGPD)
   brad connect [list|test <id>|import <mcp.json>] [-p]
   brad auto [list|run <id>] [-p]
   brad setup|init                Onboarding & calibrage incarné par Brad (avatar Braille HD)
@@ -310,6 +315,7 @@ const KNOWN_COMMANDS = new Set([
   'cost',
   'ask',
   'demo',
+  'kb',
 ]);
 
 async function main(): Promise<void> {
@@ -537,6 +543,46 @@ async function main(): Promise<void> {
         { tone: mode, useColor },
       ),
     );
+    return;
+  }
+
+  if (cmd === 'kb') {
+    const paths = resolveCliPaths();
+    await handleBradKbCommand(argv.slice(1), {
+      stateDir: paths.stateDir,
+      useColor: shouldUseAnsiColor(),
+      registerInBradEngine: async (conn) => {
+        const secretKey = `connector:${conn.name}:kb_token`;
+        await apiJson(`/api/secrets/${encodeURIComponent(secretKey)}`, {
+          method: 'PUT',
+          body: JSON.stringify({ value: conn.token }),
+        });
+        await apiJson('/api/connectors', {
+          method: 'POST',
+          body: JSON.stringify({
+            id: conn.name,
+            name: `Knowledge Hub (${conn.name})`,
+            kind: 'mcp_http',
+            scope: conn.scope,
+            accessLevel: conn.mcpPath.endsWith('/readonly') ? 'read_only' : 'read_write',
+            enabled: true,
+            url: `${conn.url}${conn.mcpPath}`,
+            authType: 'bearer',
+            secretKey,
+            description: 'Connecteur Knowledge Hub MCP isolé (zéro copie locale)',
+          }),
+        });
+        return true;
+      },
+      startGuidedChat: async (mode, initialPrompt) => {
+        await runBradChatRepl({
+          baseUrl: BASE_URL,
+          paths,
+          mode,
+          initialPrompt,
+        });
+      },
+    });
     return;
   }
 
@@ -1591,6 +1637,14 @@ async function main(): Promise<void> {
     const paths = resolveCliPaths();
     const client = createCliApiClient(BASE_URL, paths.stateDir);
     const useColor = shouldUseAnsiColor();
+    const isTty = Boolean(process.stdout.isTTY);
+    const mdStreamer = isTty
+      ? createTerminalMarkdownStreamer({
+          useColor,
+          indent: '  ',
+          write: (chunk) => process.stdout.write(chunk),
+        })
+      : null;
     const spinner = createBradSpinner('réfléchit…', { tone: mode, useColor });
     let streamed = false;
 
@@ -1606,24 +1660,32 @@ async function main(): Promise<void> {
           onDelta: (delta) => {
             if (!streamed) {
               spinner.stop();
+              if (isTty) {
+                const accent = mode === 'pro' ? CLI_ANSI.cyan : CLI_ANSI.emerald;
+                process.stdout.write(`\n  ${paint('◉ Brad', `${CLI_ANSI.bold}${accent}`, useColor)}\n`);
+              }
               streamed = true;
             }
-            process.stdout.write(delta);
+            if (mdStreamer) mdStreamer.push(delta);
+            else process.stdout.write(delta);
           },
         },
       );
       spinner.stop();
-      if (!streamed && res.reply) {
+      if (streamed && mdStreamer) {
+        mdStreamer.flush();
+        process.stdout.write('\n');
+      } else if (!streamed && res.reply) {
         console.log(res.reply);
       } else {
         process.stdout.write('\n');
       }
-      if (process.stdout.isTTY) {
+      if (isTty) {
         const meta: string[] = [];
         if (res.provider && res.model) meta.push(`${res.provider}/${res.model}`);
         if (res.fallbackNotice?.badge) meta.push(res.fallbackNotice.badge);
         meta.push('continuer : brad resume');
-        console.log(paint(`\n  ─ ${meta.join(' · ')}`, CLI_ANSI.gray, useColor));
+        console.log(paint(`  ╰─ ${meta.join(' · ')}`, CLI_ANSI.gray, useColor));
       }
       if (res.coachAdvice?.title) {
         console.error(

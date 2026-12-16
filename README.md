@@ -25,8 +25,9 @@
 | **Des chats jetables qui oublient tes décisions d’archi** | Historique plat à réexpliquer chaque semaine | **Arbres de dossiers projets 3 niveaux** (`Client/Projet/Lot`) avec décisions épinglées héritées, repo indexé en SQLite FTS5 et capitalisation RAG en 1 touche (`/done`) |
 | **Des LLM complaisants qui valident des idées bancales** | *« Excellente idée ! »* même sur une archi fragile | **ADN anti-complaisant verrouillé**, `brad review` sans pitié sur tes `git diff`, débat Multi-Agents Round 2 et **Shadow Workspace** qui teste les diffs avant d’écrire |
 | **Verrouillage fournisseur & coûts cloud** | 1 seul outil / 1 seul provider | Orchestre **Claude Code + AWS Bedrock SSO + Ollama local (`0 $`)** à la volée, et se branche **en MCP dans Claude Code / Cursor** (`brad claude`) |
+| **Partager une Knowledge Base multi-clients sans clone local** | SharePoint inexploitable ou `git clone` non audité sur les laptops | **Feature isolée Knowledge Hub (`brad kb`)** : serveur MCP HTTP profilé (`/readonly`, `/contributor`, `/agent-ingest`, `/admin`), DLP bloquant côté serveur, sas `inbox/` agents, zéro copie locale, OIDC JWKS, purge RGPD et kit **HA Multi-Lambda AWS** |
 
-> **Sceptique ?** Teste **`brad demo --offline`** juste après l’install : **30 secondes, 0 token, 0 clé API** — tu vois le DLP réversible et les blocages sécurité tourner en direct.
+> **Sceptique ?** Teste **`brad demo --offline`** ou **`brad kb demo`** juste après l’install : **30 secondes, 0 token, 0 clé API** — tu vois le DLP réversible, le Knowledge Hub multi-tenant et les blocages sécurité tourner en direct.
 
 ---
 
@@ -52,6 +53,7 @@
 | **Anti-complaisance & Auto-challenge verrouillés** | Tu calibres le ton (de *Brad Original* avec sarcasme sec à *Chirurgical* sans humour, coupé automatiquement en Mode Crise), mais l’anti-complaisance, l’auto-challenge et l’épistémologie stricte restent toujours actifs. |
 | **ReAct Glass-Box + Multi-Agents v2 + Shadow Workspace** | Exécution autonome lecture seule (Tier 0), validation explicite `[O/n]` sur toute écriture ou commande sensible (Tier 1/2), équipes multi-agents avec débat croisé Round 2, et **Shadow Workspace** isolé pour tester des diffs avant toute écriture réelle. |
 | **Mémoire Hybride + Clôture `/done` vers RAG** | En fin de session, choisis en 1 touche : conserver, capitaliser dans la Mémoire Hybride (BM25 + vecteurs locaux 0 $ + SQLite FTS5), capitaliser puis purger, ou supprimer sans trace. |
+| **Knowledge Hub MCP Multi-Tenant (`brad kb`)** | Feature isolée (`engine/src/kb-hub/`, 0 couplage cœur) : 1 KB par tenant + `global`, recherche agentique `grep` + FTS5, DLP bloquant côté serveur, sas `inbox/` obligatoire pour agents autonomes, anti-exfiltration actif, OIDC JWKS, purge RGPD et pilotage étape par étape dans Brad (`brad kb guide [ha] -p`). Voir [docs/knowledge-hub.md](./docs/knowledge-hub.md). |
 
 ---
 
@@ -366,12 +368,20 @@ brad eval                                   # Harnais d’évals sécurité & so
 brad trace [--limit 20]                     # Journal NDJSON structuré (pipable dans jq)
 ```
 
-#### 7. Intégrations MCP & Daemon local
+#### 7. Intégrations MCP, Knowledge Hub & Daemon local
 ```bash
 brad claude [-p|--perso]                    # Installe Brad en MCP dans Claude Code
 brad cursor [-p|--perso]                    # Installe Brad en MCP dans Cursor
 brad mcp-install [claude-code|cursor|print] [-p]
 brad mcp-serve [-m pro|perso]               # Serveur MCP Stdio JSON-RPC 2.0
+brad kb demo                                # Démo express 30s du Knowledge Hub multi-tenant (0 token)
+brad kb guide [ha|oidc|docker|ingest] -p    # Pilotage étape par étape sans sortir de Brad
+brad kb start [dir] [--tenants a,b]         # Démarre le serveur MCP HTTP en arrière-plan + auto-connect
+brad kb claude|cursor [--profile contributor|readonly|agent-ingest]
+brad kb doctor [--target ha] [--fix]        # Auto-diagnostic live (/health), auto-réparation & initiatives
+brad kb blueprint <docker|oidc|agent-worker|ha-aws> --out <dir>
+brad kb list|tree|grep|search|read|write|delete|push|ingest|review|history|rollback|export|import|audit|tenant
+brad kb status | brad kb stop               # Contrôler ou arrêter le serveur Knowledge Hub
 brad connect list|test <id>|import <mcp.json> [-p]
 brad auto list|run <id> [-p]                # Automations cron locales
 brad setup                                  # Relance l’assistant de calibrage `brad init`
@@ -406,6 +416,8 @@ flowchart LR
     Engine --> DLP["DLP Réversible (RAM)<br/>+ DlpShield (Secrets)"]
     Engine --> Tree["Context Tree (3 niveaux)<br/>+ Mémoire Hybride + FTS5"]
     Engine --> Team["ReAct Glass-Box<br/>+ Multi-Agents v2<br/>+ Shadow Workspace"]
+    KB["Feature Isolée kb-hub<br/>(MCP HTTP Profilé · DLP · OIDC · RGPD)"] -.->|MCP HTTP| Engine
+    KB -.->|MCP HTTP| MCP
 
     Gate --> Cloud["Bedrock EU · Claude Code · Anthropic · Gemini(PERSO)"]
     Gate --> Local["Ollama Local (0 $ · 127.0.0.1)"]
@@ -416,10 +428,12 @@ flowchart LR
 ```text
 .
 ├── brain/               # Cerveau portable Markdown/YAML (ADN, politiques par défaut, skills, agents)
-├── engine/              # Moteur TypeScript / Node 22 (3 dépendances runtime : yaml, pdfjs-dist, @modelcontextprotocol/sdk)
+├── engine/              # Moteur TypeScript / Node 22 (3 dépendances runtime)
 │   ├── src/             # Orchestrateur, PolicyGate, DLP réversible, ReAct, CLI, MCP, Shadow Workspace
-│   └── tests/           # 55 suites automatisées (sécurité, ReAct, DLP, MCP, CLI, Shadow Workspace)
-├── docs/                # Quickstart CLI & guides
+│   │   └── kb-hub/      # Feature isolée Knowledge Hub MCP HTTP multi-tenant (0 couplage cœur)
+│   └── tests/           # 56 suites automatisées (sécurité, ReAct, DLP, MCP, CLI, kb-hub, Shadow)
+├── docs/                # Guides CLI & Knowledge Hub (quickstart-cli.md, knowledge-hub.md)
+├── CHANGELOG.md         # Notes de version (v0.3.0)
 ├── vault-template/      # Modèle vierge de coffres PRO / PERSO (hors Git)
 ├── install.sh           # Installeur 1 commande sans sudo
 ├── SECURITY.md          # Modèle de menace, invariants PRO/PERSO et sandbox
@@ -437,6 +451,7 @@ import { TurnDlpPseudonymizer } from '@bradlepitt/engine/dlp-reverser';
 import { FolderStore } from '@bradlepitt/engine/context-tree';
 import { ShadowWorkspaceStore } from '@bradlepitt/engine/shadow';
 import { ToolForgeStore } from '@bradlepitt/engine/tool-forge';
+import { startKbHubStandalone, runKbHubDiagnostics, generateKbBlueprint } from '@bradlepitt/engine/kb-hub';
 ```
 
 ---

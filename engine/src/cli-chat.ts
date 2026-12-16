@@ -356,57 +356,210 @@ export function formatFolderTreeForTerminal(
   return lines.join('\n');
 }
 
+const ANSI_ITALIC = '\x1b[3m';
+const ANSI_STRIP_RE = /\x1b\[[0-9;]*m/g;
+
+function visibleLength(str: string): number {
+  return str.replace(ANSI_STRIP_RE, '').length;
+}
+
+function formatInlineMarkdown(line: string, useColor: boolean): string {
+  if (!useColor) return line;
+  // Protège le code inline pour ne pas transformer * ou ** dedans
+  const codeSpans: string[] = [];
+  let out = line.replace(/`([^`]+)`/g, (_, c: string) => {
+    const idx = codeSpans.push(paint(c, CLI_ANSI.cyan, true)) - 1;
+    return `\x00CODE${idx}\x00`;
+  });
+  // Gras **...**
+  out = out.replace(/\*\*([^*]+)\*\*/g, (_, b: string) => paint(b, `${CLI_ANSI.bold}${CLI_ANSI.white}`, true));
+  // Italique *...* (hors puces en début de ligne)
+  out = out.replace(/(^|[\s(])\*([^*\n]+?)\*(?=$|[\s.,;:!?)\]])/g, (_, lead: string, it: string) =>
+    `${lead}${ANSI_ITALIC}${CLI_ANSI.dim}${it}${CLI_ANSI.reset}`,
+  );
+  out = out.replace(/\x00CODE(\d+)\x00/g, (_, idxStr: string) => codeSpans[Number(idxStr)] ?? '');
+  return out;
+}
+
+function wrapTerminalLine(line: string, maxWidth: number, continuationIndent = ''): string {
+  if (maxWidth <= 20 || visibleLength(line) <= maxWidth) return line;
+  const words = line.split(/(\s+)/);
+  const lines: string[] = [];
+  let current = '';
+  let currentLen = 0;
+
+  for (const token of words) {
+    const tokLen = visibleLength(token);
+    if (currentLen > 0 && currentLen + tokLen > maxWidth && token.trim().length > 0) {
+      lines.push(current.trimEnd());
+      current = `${continuationIndent}${token.trimStart()}`;
+      currentLen = visibleLength(current);
+    } else {
+      current += token;
+      currentLen += tokLen;
+    }
+  }
+  if (current.length > 0) lines.push(current.trimEnd());
+  return lines.join('\n');
+}
+
+function formatSingleMarkdownLine(
+  line: string,
+  state: { inCode: boolean },
+  useColor: boolean,
+  options: { indent?: string; maxWidth?: number } = {},
+): string {
+  const indent = options.indent ?? '';
+  const maxWidth = options.maxWidth ?? 0;
+
+  const fence = line.match(/^\s*```([a-zA-Z0-9_+-]*)\s*$/);
+  if (fence) {
+    state.inCode = !state.inCode;
+    if (state.inCode) {
+      const lang = fence[1] ? ` ${fence[1]} ` : '';
+      return `${indent}${paint(`┌──${lang}${'─'.repeat(Math.max(4, 36 - lang.length))}`, CLI_ANSI.gray, useColor)}`;
+    }
+    return `${indent}${paint(`└${'─'.repeat(38)}`, CLI_ANSI.gray, useColor)}`;
+  }
+
+  if (state.inCode) {
+    return `${indent}${paint('│ ', CLI_ANSI.gray, useColor)}${paint(line, CLI_ANSI.cyan, useColor)}`;
+  }
+
+  if (/^\s*[-_*]{3,}\s*$/.test(line)) {
+    return `${indent}${paint('─'.repeat(48), CLI_ANSI.gray, useColor)}`;
+  }
+
+  const heading = line.match(/^(#{1,3})\s+(.+)$/);
+  if (heading) {
+    const level = heading[1].length;
+    const prefix = level === 1 ? '▌ ' : level === 2 ? '▸ ' : '';
+    const title = formatInlineMarkdown(heading[2].trim(), false);
+    return `${indent}${paint(`${prefix}${title}`, `${CLI_ANSI.bold}${CLI_ANSI.cyan}`, useColor)}`;
+  }
+
+  if (line.startsWith('> ')) {
+    const body = formatInlineMarkdown(line.slice(2), useColor);
+    const rendered = `${indent}${paint('▎ ', CLI_ANSI.amber, useColor)}${paint(body, CLI_ANSI.dim, useColor)}`;
+    return maxWidth > 0 ? wrapTerminalLine(rendered, maxWidth, `${indent}${paint('▎ ', CLI_ANSI.amber, useColor)}`) : rendered;
+  }
+
+  // Tableaux Markdown compacts
+  if (/^\s*\|.+\|\s*$/.test(line)) {
+    if (/^\s*\|[\s:-]+(?:\|[\s:-]+)*\|\s*$/.test(line)) {
+      return `${indent}${paint(line.replace(/[^|]/g, '─').replace(/\|/g, '┼'), CLI_ANSI.gray, useColor)}`;
+    }
+    const cells = line
+      .trim()
+      .replace(/^\||\|$/g, '')
+      .split('|')
+      .map((c) => formatInlineMarkdown(c.trim(), useColor));
+    return `${indent}${paint('│ ', CLI_ANSI.gray, useColor)}${cells.join(paint(' │ ', CLI_ANSI.gray, useColor))}${paint(' │', CLI_ANSI.gray, useColor)}`;
+  }
+
+  // Puces (- ou *)
+  const bullet = line.match(/^(\s*)[-*]\s+(.+)$/);
+  if (bullet) {
+    const pad = bullet[1];
+    const body = formatInlineMarkdown(bullet[2], useColor);
+    const rendered = `${indent}${pad}${paint('•', CLI_ANSI.cyan, useColor)} ${body}`;
+    return maxWidth > 0 ? wrapTerminalLine(rendered, maxWidth, `${indent}${pad}  `) : rendered;
+  }
+
+  // Listes numérotées (1. ...)
+  const numbered = line.match(/^(\s*)(\d+\.)\s+(.+)$/);
+  if (numbered) {
+    const pad = numbered[1];
+    const num = numbered[2];
+    const body = formatInlineMarkdown(numbered[3], useColor);
+    const rendered = `${indent}${pad}${paint(num, `${CLI_ANSI.bold}${CLI_ANSI.cyan}`, useColor)} ${body}`;
+    return maxWidth > 0 ? wrapTerminalLine(rendered, maxWidth, `${indent}${pad}${' '.repeat(num.length + 1)}`) : rendered;
+  }
+
+  const formatted = `${indent}${formatInlineMarkdown(line, useColor)}`;
+  return maxWidth > 0 ? wrapTerminalLine(formatted, maxWidth, indent) : formatted;
+}
+
 /**
- * Rendu Markdown léger & propre pour terminal ANSI (titres, gras, code inline, blocs de code).
+ * Rendu Markdown riche & lisible pour terminal ANSI (titres, gras, italique, code inline,
+ * puces, listes numérotées, citations, tableaux, blocs de code et wrapping propre).
  */
 export function formatMarkdownForTerminal(
   raw: string,
   useColor = shouldUseAnsiColor(),
+  options: { indent?: string; maxWidth?: number } = {},
 ): string {
   const lines = raw.replace(/\r\n/g, '\n').split('\n');
-  const out: string[] = [];
-  let inCode = false;
+  const state = { inCode: false };
+  return lines.map((line) => formatSingleMarkdownLine(line, state, useColor, options)).join('\n');
+}
 
-  for (const line of lines) {
-    const fence = line.match(/^```([a-zA-Z0-9_+-]*)\s*$/);
-    if (fence) {
-      inCode = !inCode;
-      if (inCode) {
-        const lang = fence[1] ? ` ${fence[1]} ` : '';
-        out.push(paint(`┌──${lang}${'─'.repeat(Math.max(4, 36 - lang.length))}`, CLI_ANSI.gray, useColor));
-      } else {
-        out.push(paint(`└${'─'.repeat(38)}`, CLI_ANSI.gray, useColor));
+export interface TerminalMarkdownStreamer {
+  push: (delta: string) => void;
+  flush: () => void;
+  reset: () => void;
+}
+
+/**
+ * Streamer Markdown ligne-par-ligne pour le terminal :
+ * formate chaque ligne complète en direct dès le `\n` (zéro latence perçue, fini les `**bruts**`),
+ * tout en appliquant une marge gauche et un wrapping lisible adapté à la largeur du terminal.
+ */
+export function createTerminalMarkdownStreamer(options: {
+  useColor?: boolean;
+  indent?: string;
+  maxWidth?: number;
+  write?: (chunk: string) => void;
+} = {}): TerminalMarkdownStreamer {
+  const useColor = options.useColor ?? shouldUseAnsiColor();
+  const indent = options.indent ?? '  ';
+  const cols = process.stdout.columns || 96;
+  const maxWidth = options.maxWidth ?? Math.max(60, Math.min(cols - 2, 96));
+  const write = options.write ?? ((s: string) => process.stdout.write(s));
+
+  let buffer = '';
+  const state = { inCode: false };
+
+  return {
+    push(delta: string) {
+      buffer += delta.replace(/\r\n/g, '\n');
+      let nl = buffer.indexOf('\n');
+      while (nl !== -1) {
+        const line = buffer.slice(0, nl);
+        buffer = buffer.slice(nl + 1);
+        write(`${formatSingleMarkdownLine(line, state, useColor, { indent, maxWidth })}\n`);
+        nl = buffer.indexOf('\n');
       }
-      continue;
-    }
+    },
+    flush() {
+      if (buffer.length > 0) {
+        write(formatSingleMarkdownLine(buffer, state, useColor, { indent, maxWidth }));
+        buffer = '';
+      }
+    },
+    reset() {
+      buffer = '';
+      state.inCode = false;
+    },
+  };
+}
 
-    if (inCode) {
-      out.push(`${paint('│ ', CLI_ANSI.gray, useColor)}${paint(line, CLI_ANSI.cyan, useColor)}`);
-      continue;
-    }
+const NOISY_INTERNAL_ACTIVITY_RE =
+  /^(?:Réponse générée|Synthèse parallèle prête|Analyse prête|Entrées résolues|⏯ Reprise ReAct HITL)/i;
 
-    const heading = line.match(/^(#{1,3})\s+(.+)$/);
-    if (heading) {
-      out.push(paint(heading[2], `${CLI_ANSI.bold}${CLI_ANSI.cyan}`, useColor));
-      continue;
-    }
+export function isNoisyInternalActivity(label: string): boolean {
+  return NOISY_INTERNAL_ACTIVITY_RE.test(label.trim());
+}
 
-    if (line.startsWith('> ')) {
-      out.push(
-        `${paint('▎ ', CLI_ANSI.amber, useColor)}${paint(line.slice(2), CLI_ANSI.dim, useColor)}`,
-      );
-      continue;
-    }
+export function compactActivityLabel(label: string, maxLen = 76): string {
+  const oneLine = label.replace(/\s+/g, ' ').trim();
+  if (oneLine.length <= maxLen) return oneLine;
+  return `${oneLine.slice(0, maxLen - 1)}…`;
+}
 
-    let formatted = line;
-    if (useColor) {
-      formatted = formatted
-        .replace(/`([^`]+)`/g, (_, c: string) => paint(c, CLI_ANSI.cyan, true))
-        .replace(/\*\*([^*]+)\*\*/g, (_, b: string) => paint(b, CLI_ANSI.bold, true));
-    }
-    out.push(formatted);
-  }
-  return out.join('\n');
+export function formatCompactTokenCount(tokens: number): string {
+  if (tokens >= 1000) return `${(tokens / 1000).toFixed(1)}k`;
+  return String(tokens);
 }
 
 export interface StreamActivityEvent {
@@ -591,6 +744,7 @@ export const CHAT_SLASH_CATALOG: readonly SlashCommandEntry[] = [
   { command: '/perso', usage: '/perso', group: 'Mémoire, Outils & Sécurité', description: 'Ouvre une nouvelle session verrouillée PERSO' },
   { command: '/crisis', usage: '/crisis', group: 'Mémoire, Outils & Sécurité', description: 'Active/coupe le Mode Crise (zéro sarcasme)' },
   { command: '/cost', usage: '/cost', group: 'Mémoire, Outils & Sécurité', description: 'FinOps : coûts, Prompt Cache Hit %, économies local' },
+  { command: '/kb', usage: '/kb [status|doctor|list|search|review|blueprint]', group: 'Mémoire, Outils & Sécurité', description: 'Piloter & diagnostiquer le Knowledge Hub multi-tenant' },
 
   { command: '/done', usage: '/done', group: 'Session', description: 'Menu de clôture (garder · RAG · RAG+jeter · supprimer)' },
   { command: '/clear', usage: '/clear', group: 'Session', description: 'Nettoie l’écran et réaffiche la bannière' },
@@ -677,6 +831,7 @@ export type ParsedSlashCommand =
   | { cmd: 'review'; arg: string }
   | { cmd: 'mem'; arg: string }
   | { cmd: 'tools'; arg: string }
+  | { cmd: 'kb'; arg: string }
   | { cmd: 'unknown'; raw: string };
 
 export function parseChatSlashCommand(input: string): ParsedSlashCommand | null {
@@ -714,6 +869,7 @@ export function parseChatSlashCommand(input: string): ParsedSlashCommand | null 
   if (head === 'review') return { cmd: 'review', arg: rest };
   if (head === 'mem' || head === 'memory') return { cmd: 'mem', arg: rest };
   if (head === 'tools' || head === 'tool') return { cmd: 'tools', arg: rest };
+  if (head === 'kb') return { cmd: 'kb', arg: rest };
 
   // Si l'utilisateur tape un préfixe partiel (ex. "/sh" ou "/t"), ouvre la palette filtrée !
   const partialMatches = CHAT_SLASH_CATALOG.filter((e) => e.command.startsWith(`/${head}`));
@@ -1471,11 +1627,29 @@ export async function runBradChatRepl(options: BradChatReplOptions): Promise<voi
           await handleBradToolsCommand({ client, useColor }, tArgs);
           continue;
         }
+        if (slash.cmd === 'kb') {
+          const { handleBradKbCommand } = await import('./cli-kb.js');
+          const kbArgs = slash.arg ? slash.arg.split(/\s+/) : ['status'];
+          try {
+            await handleBradKbCommand(kbArgs, {
+              stateDir: options.paths.stateDir,
+              useColor,
+            });
+          } catch (err) {
+            console.log(
+              paint(`  ✗ ${err instanceof Error ? err.message : String(err)}`, CLI_ANSI.red, useColor),
+            );
+          }
+          continue;
+        }
         console.log(paint(`  Commande inconnue : ${slash.raw} (tape \`/\` pour voir la palette complète)`, CLI_ANSI.amber, useColor));
         continue;
       }
 
-      // --- Tour de conversation streaming SSE avec activité live & HITL [O/n] ---
+      // --- Tour de conversation streaming SSE avec activité compacte & Markdown ANSI ---
+      const verboseTrace = process.env.BRAD_VERBOSE === '1';
+      const accentTone = crisisMode ? CLI_ANSI.amber : mode === 'pro' ? CLI_ANSI.cyan : CLI_ANSI.emerald;
+
       const runStreamedEndpointWithLiveUi = async (
         routePath: string,
         bodyPayload: Record<string, unknown>,
@@ -1484,6 +1658,11 @@ export async function runBradChatRepl(options: BradChatReplOptions): Promise<voi
         inFlightAbort = new AbortController();
         let printedAnyToken = false;
         const shownActivityIds = new Set<string>();
+        const mdStreamer = createTerminalMarkdownStreamer({
+          useColor,
+          indent: '  ',
+          write: (chunk) => process.stdout.write(chunk),
+        });
         const spinner = createBradSpinner(initialSpinnerLabel, {
           tone: crisisMode ? 'crisis' : mode,
           useColor,
@@ -1494,37 +1673,45 @@ export async function runBradChatRepl(options: BradChatReplOptions): Promise<voi
             signal: inFlightAbort.signal,
             onStatus: (label) => {
               if (!printedAnyToken && label) {
-                spinner.update(label);
+                spinner.update(compactActivityLabel(label, 64));
               }
             },
             onActivity: (act) => {
               if (!act?.label) return;
               if (act.status === 'running') {
-                if (!printedAnyToken) spinner.update(act.label);
+                if (!printedAnyToken) spinner.update(compactActivityLabel(act.label, 64));
+                return;
+              }
+              if (!verboseTrace && act.status !== 'error' && isNoisyInternalActivity(act.label)) {
                 return;
               }
               const key = `${act.id ?? act.label}:${act.status}`;
               if (shownActivityIds.has(key)) return;
               shownActivityIds.add(key);
+              const compactLbl = compactActivityLabel(act.label, 76);
               const dur =
                 typeof act.durationMs === 'number' && act.durationMs > 0
-                  ? paint(` (${act.durationMs} ms)`, CLI_ANSI.gray, useColor)
+                  ? paint(` · ${act.durationMs} ms`, CLI_ANSI.gray, useColor)
                   : '';
               const mark =
                 act.status === 'error'
                   ? paint('✗', CLI_ANSI.red, useColor)
-                  : paint('✓', CLI_ANSI.emerald, useColor);
+                  : paint('· ✓', CLI_ANSI.gray, useColor);
+              const lineOut = `  ${mark} ${paint(compactLbl, CLI_ANSI.gray, useColor)}${dur}`;
               if (!printedAnyToken) {
-                spinner.logAbove(`  ${mark} ${paint(act.label, CLI_ANSI.dim, useColor)}${dur}`);
-                spinner.update('analyse les résultats…');
+                spinner.logAbove(lineOut);
+                spinner.update('analyse…');
               } else {
-                process.stderr.write(`\n  ${mark} ${paint(act.label, CLI_ANSI.dim, useColor)}${dur}\n`);
+                mdStreamer.flush();
+                process.stderr.write(`\n${lineOut}\n`);
               }
             },
             onReset: () => {
               if (printedAnyToken) {
+                mdStreamer.flush();
+                mdStreamer.reset();
                 process.stdout.write(
-                  `\n${paint('  ┄┄┄ (synthèse après outil) ┄┄┄', CLI_ANSI.gray, useColor)}\n`,
+                  `\n${paint('  ┄┄┄ mise à jour après outils ┄┄┄', CLI_ANSI.gray, useColor)}\n`,
                 );
                 printedAnyToken = false;
               }
@@ -1532,27 +1719,33 @@ export async function runBradChatRepl(options: BradChatReplOptions): Promise<voi
             onDelta: (delta) => {
               if (!printedAnyToken) {
                 spinner.stop();
-                process.stdout.write('\n');
+                process.stdout.write(
+                  `\n  ${paint('◉ Brad', `${CLI_ANSI.bold}${accentTone}`, useColor)}\n`,
+                );
                 printedAnyToken = true;
               }
-              process.stdout.write(delta);
+              mdStreamer.push(delta);
             },
           });
 
           spinner.stop();
-          if (!printedAnyToken && res.reply) {
-            process.stdout.write(`\n${formatMarkdownForTerminal(res.reply, useColor)}`);
+          if (printedAnyToken) {
+            mdStreamer.flush();
+          } else if (res.reply) {
+            process.stdout.write(
+              `\n  ${paint('◉ Brad', `${CLI_ANSI.bold}${accentTone}`, useColor)}\n${formatMarkdownForTerminal(res.reply, useColor, { indent: '  ', maxWidth: Math.max(60, Math.min((process.stdout.columns || 96) - 2, 96)) })}`,
+            );
           }
           turnCount += 1;
           process.stdout.write('\n');
 
-          // Pied de tour discret : modèle, tokens, cache hit, fallback, DLP
+          // Pied de tour discret : modèle, tokens compacts, cache hit, fallback, DLP
           const metaParts: string[] = [];
           if (res.provider && res.model) metaParts.push(`${res.provider}/${res.model}`);
           const totalTok = (res.usage?.inputTokens ?? 0) + (res.usage?.outputTokens ?? 0);
-          if (totalTok > 0) metaParts.push(`${totalTok} tok`);
+          if (totalTok > 0) metaParts.push(`${formatCompactTokenCount(totalTok)} tok`);
           if ((res.usage?.cacheReadInputTokens ?? 0) > 0) {
-            metaParts.push(`cache ${res.usage!.cacheReadInputTokens} tok`);
+            metaParts.push(`cache ${formatCompactTokenCount(res.usage!.cacheReadInputTokens!)}`);
           }
           if (res.context?.usagePct !== undefined) metaParts.push(`ctx ${res.context.usagePct}%`);
           if (res.fallbackNotice?.badge) metaParts.push(res.fallbackNotice.badge);
@@ -1560,7 +1753,7 @@ export async function runBradChatRepl(options: BradChatReplOptions): Promise<voi
             metaParts.push(`🛡 DLP:${res.dlpReport!.findingsCount}`);
           }
           if (metaParts.length > 0) {
-            console.log(paint(`  ─ ${metaParts.join(' · ')}`, CLI_ANSI.gray, useColor));
+            console.log(paint(`  ╰─ ${metaParts.join(' · ')}`, CLI_ANSI.gray, useColor));
           }
           // Preuve visuelle live du Bouclier DLP réversible quand des données ont été protégées vers le cloud
           if (res.dlpReport && ((res.dlpReport.findingsCount ?? 0) > 0 || (res.dlpReport.reversibleEntities ?? 0) > 0)) {

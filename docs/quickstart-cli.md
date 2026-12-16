@@ -1,6 +1,14 @@
 # BradLePiTt — Guide Terminal & Claude Code (2 minutes)
 
-BradLePiTt est un **orchestrateur IA souverain, multi-LLM et anti-complaisant**, utilisable à 100 % dans le terminal et dans Claude Code / Cursor (via MCP), avec **étanchéité `PRO` / `PERSO` enforcée en code**, **arbres de dossiers projets à contexte hérité** et **bouclier DLP réversible en RAM**.
+```text
+⠀⠀⢀⣠⠴⠒⠛⠛⠒⠦⣄⡀⠀⠀   « Installe-moi en 1 commande, verrouille ton mode PRO,
+⠀⣰⠋⠀⠀⠀⠀⠀⠀⠀⠀⠙⣆⠀     et arrête de coller tes clés AWS dans le cloud. »
+⢰⠃⠀⢠⣄⠀⠀⠀⠀⣠⡄⠀⠘⡆
+⣿⠀⠀⢸⣿⣷⠀⠀⣾⣿⡇⠀⠀⣿   100 % Terminal · MCP Natif · DLP Réversible · Knowledge Hub
+⠸⡄⠀⠘⠿⠟⠀⠀⠻⠿⠃⠀⢠⠇
+⠀⠹⣄⠀⠀⠀⠀⠀⠀⠀⠀⣠⠏⠀
+⠀⠀⠈⠙⠲⠤⣤⣤⠤⠖⠋⠁⠀⠀
+```
 
 ---
 
@@ -16,17 +24,19 @@ Prérequis : **Node.js ≥ 22**.
 
 ---
 
-## 2. Les 8 commandes réflexes du quotidien
+## 2. Les commandes réflexes du quotidien
 
 ```bash
 brad                          # Ouvre le chat streaming (ou setup la 1re fois)
-brad pro                      # Ouvre Brad verrouillé PRO
-brad pro acme/api             # Ouvre Brad PRO directement dans le dossier acme/api
+brad pro [acme/api]           # Ouvre Brad verrouillé PRO (optionnel : dossier projet)
 brad perso                    # Ouvre Brad verrouillé PERSO
-brad "Challenge cette archi"  # Question directe sans même taper "ask"
-brad work acme/api            # Crée/ouvre le dossier, lie le repo (.), indexe FTS5 et ouvre le chat
-brad review -p                # Lit automatiquement ton git diff et le fait challenger par Brad
-brad claude                   # Branche Brad dans Claude Code (ton verbatim + dossiers)
+brad "Challenge cette archi"  # Question directe en streaming (accepte stdin pipé)
+brad work acme/api -p         # Crée/ouvre le dossier, lie le repo (.) et indexe FTS5
+brad review -p [--staged]     # Lit ton git diff et le fait challenger par Brad
+brad demo --offline           # Démo express 30s : DLP réversible & challenge
+brad kb demo                  # Démo express 30s : Knowledge Hub MCP multi-tenant
+brad kb guide -p              # Pilote un Knowledge Hub étape par étape sans sortir de Brad
+brad claude -p                # Branche Brad en MCP dans Claude Code (ton verbatim + dossiers)
 brad check                    # Diagnostic complet 0 token (Bedrock SSO, PolicyGate, DLP, sandbox)
 ```
 
@@ -34,12 +44,13 @@ brad check                    # Diagnostic complet 0 token (Bedrock SSO, PolicyG
 
 ## 3. Bibliothèque complète (`brad help all`)
 
-- **Dossiers & Recherche** : `brad folder list|create|link|sync|watch|pin|archive|delete`, `brad search "<requête>"` (Mémoire Hybride + SQLite FTS5)
-- **Multi-Agents & Shadow Workspace** : `brad team "<mission>" -p`, `brad shadow list|diff|apply|discard`, `brad agents list|optimize|rollback`
-- **Cerveau, Skills, Tool-Forge & AI-DLC** : `brad mem save|search|reindex`, `brad skills list|show`, `brad tools list|run`, `brad aidlc status|verify|close`
-- **Modèles Cloud, Ollama Local & FinOps** : `brad models`, `brad local status|pull|bench|unload|delete`, `brad route balanced|opus_first|local_first`, `brad cost`
-- **Sécurité & Résilience** : `brad shield list|add|test`, `brad backup export|inspect|import`, `brad undo`, `brad eval`, `brad trace`
-- **Connecteurs & Automations** : `brad connect list|test|import <mcp.json>`, `brad auto list|run`, `brad daemon`
+* **Dossiers & Recherche :** `brad folder list|create|link|sync|watch|pin|archive|delete`, `brad search "<requête>"` (Mémoire Hybride + SQLite FTS5)
+* **Knowledge Hub MCP multi-tenant :** `brad kb demo`, `brad kb guide [ha|oidc|docker|ingest] -p`, `brad kb start|status|stop`, `brad kb claude|cursor`, `brad kb doctor [--target ha] [--fix]`, `brad kb blueprint <docker|oidc|agent-worker|ha-aws>`, `brad kb list|tree|grep|search|read|write|delete|push|ingest|review|history|rollback|reindex|export|import|audit|tenant` (voir [docs/knowledge-hub.md](knowledge-hub.md))
+* **Multi-Agents & Shadow Workspace :** `brad team "<mission>" -p`, `brad shadow list|diff|apply|discard`, `brad agents list|optimize|rollback`
+* **Cerveau, Skills, Tool-Forge & AI-DLC :** `brad mem save|search|reindex`, `brad skills list|show`, `brad tools list|run`, `brad aidlc status|verify|close`
+* **Modèles Cloud, Ollama Local & FinOps :** `brad models`, `brad local status|pull|bench|unload|delete`, `brad route balanced|opus_first|local_first`, `brad cost`
+* **Sécurité & Résilience :** `brad shield list|add|test`, `brad backup export|inspect|import`, `brad undo`, `brad eval`, `brad trace`
+* **Connecteurs & Automations :** `brad connect list|test|import <mcp.json>`, `brad auto list|run`, `brad daemon`
 
 ---
 
@@ -52,4 +63,9 @@ import { TurnDlpPseudonymizer } from '@bradlepitt/engine/dlp-reverser';
 import { FolderStore } from '@bradlepitt/engine/context-tree';
 import { ShadowWorkspaceStore } from '@bradlepitt/engine/shadow';
 import { ToolForgeStore } from '@bradlepitt/engine/tool-forge';
+import {
+  startKbHubStandalone,
+  runKbHubDiagnostics,
+  generateKbBlueprint,
+} from '@bradlepitt/engine/kb-hub';
 ```

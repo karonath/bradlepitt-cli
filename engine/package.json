@@ -16,10 +16,12 @@
     "./team": "./dist/src/team-dispatcher.js",
     "./tool-forge": "./dist/src/tool-forge.js",
     "./user-config": "./dist/src/user-config.js",
-    "./avatar": "./dist/src/cli-avatar.js"
+    "./avatar": "./dist/src/cli-avatar.js",
+    "./kb-hub": "./dist/src/kb-hub/index.js"
   },
   "bin": {
-    "brad": "./dist/src/cli.js"
+    "brad": "./dist/src/cli.js",
+    "brad-kb-hub": "./dist/src/kb-hub/standalone.js"
   },
   "description": "Moteur multi-LLM souverain et Policy Gate PRO/PERSO pour BradLePiTt",
   "scripts": {

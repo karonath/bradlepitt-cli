@@ -105,7 +105,14 @@ exec "$NODE_BIN" "$APP_DIR/engine/dist/src/cli.js" "\$@"
 EOF
 chmod 755 "$WRAPPER"
 
-echo "[BradLePiTt] Binaire installé : $WRAPPER"
+KB_WRAPPER="$BIN_DIR/brad-kb-hub"
+cat > "$KB_WRAPPER" <<EOF
+#!/usr/bin/env bash
+exec "$NODE_BIN" "$APP_DIR/engine/dist/src/kb-hub/standalone.js" "\$@"
+EOF
+chmod 755 "$KB_WRAPPER"
+
+echo "[BradLePiTt] Binaires installés : $WRAPPER et $KB_WRAPPER"
 if [[ ":$PATH:" != *":$BIN_DIR:"* ]]; then
   echo ""
   echo "  ⚠️  Ajoute $BIN_DIR à ton PATH pour utiliser \`brad\` partout :"

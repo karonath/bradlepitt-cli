@@ -50,14 +50,14 @@ function makeMockProvider(
 }
 
 describe('BrainLoader — Progressive Disclosure & intégrité du Cerveau', () => {
-  it('charge le noyau et découvre les 4 skills fondateurs sans charger leurs corps par défaut', () => {
+  it('charge le noyau et découvre les 5 skills fondateurs sans charger leurs corps par défaut', () => {
     const loader = new BrainLoader(brainRoot);
     const core = loader.loadCore();
 
     assert.match(core.identityPrompt, /BradLePiTt/);
     assert.deepEqual(
       core.skills.map((s) => s.name),
-      ['ai-dlc', 'capitalisation', 'diagnostic-connecteurs', 'skill-forge'],
+      ['ai-dlc', 'capitalisation', 'diagnostic-connecteurs', 'knowledge-hub', 'skill-forge'],
     );
 
     const skillDoc = loader.loadSkillContent('ai-dlc');

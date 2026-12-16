@@ -134,6 +134,8 @@ export interface FolderRecord {
   brief: string;
   workspacePath?: string;
   liveWatch?: boolean;
+  /** Tenant distant optionnel sur un Knowledge Hub MCP (ex. "acme") — zéro copie locale */
+  remoteKbTenant?: string;
   archived?: boolean;
   archivedAt?: string;
   pins: ContextPin[];
@@ -212,6 +214,8 @@ export interface ExecutedConnectorCallSummary {
   durationMs: number;
   outputPreview: string;
   autonomous: boolean;
+  /** Si true, le contenu provient d'une KB distante et ne doit jamais être persisté en clair sur disque */
+  ephemeralRemote?: boolean;
 }
 
 export interface FeatureFlags {
@@ -223,6 +227,7 @@ export interface FeatureFlags {
   hybridMemory: boolean;
   teamAgents: boolean;
   dlpShield: boolean;
+  knowledgeHub?: boolean;
 }
 
 export interface IdeDiagnosticItem {

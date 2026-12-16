@@ -12,6 +12,7 @@ export const DEFAULT_FEATURE_FLAGS: FeatureFlags = {
   hybridMemory: true,
   teamAgents: true,
   dlpShield: true,
+  knowledgeHub: true,
 };
 
 export class FeatureFlagsStore {
@@ -63,6 +64,7 @@ export class FeatureFlagsStore {
         ...(typeof raw.hybridMemory === 'boolean' ? { hybridMemory: raw.hybridMemory } : {}),
         ...(typeof raw.teamAgents === 'boolean' ? { teamAgents: raw.teamAgents } : {}),
         ...(typeof raw.dlpShield === 'boolean' ? { dlpShield: raw.dlpShield } : {}),
+        ...(typeof raw.knowledgeHub === 'boolean' ? { knowledgeHub: raw.knowledgeHub } : {}),
       };
     } catch {
       this.flags = { ...DEFAULT_FEATURE_FLAGS };

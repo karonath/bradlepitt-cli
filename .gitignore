@@ -4,6 +4,9 @@
 *.key
 *.pem
 secrets/
+kb-tokens.json
+kb-hub.manifest.json
+kb-hub-data/
 
 # Coffres privés & mémoire locale (JAMAIS versionnés dans le dépôt générique)
 vault/
