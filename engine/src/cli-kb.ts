@@ -1447,8 +1447,32 @@ export async function handleBradKbCommand(
     const filePath = pos[0];
     if (!filePath) throw new Error('Usage : brad kb push <fichier> -t <tenant> [--zone inbox|verified]');
     const zone = parseFlag(rest, ['--zone']) === 'verified' ? 'verified' : 'inbox';
-    const res = await client.uploadAssetFile({ tenant, filePath, zone });
-    console.log(JSON.stringify(res, null, 2));
+    let res: {
+      ok?: boolean;
+      asset?: {
+        tenant: string;
+        assetPath: string;
+        sizeBytes: number;
+        companionNotePath?: string;
+        commitHash: string;
+      };
+    };
+    try {
+      res = (await client.uploadAssetFile({ tenant, filePath, zone })) as typeof res;
+    } catch (err) {
+      if (err instanceof KbError && err.code === 'DLP_BLOCKED') {
+        throw new KbError('DLP_BLOCKED', formatDlpRecoveryAdvice(err), 422, err.details);
+      }
+      throw err;
+    }
+    if (asJson) {
+      console.log(JSON.stringify(res, null, 2));
+      return;
+    }
+    const a = res.asset;
+    console.log(
+      `  ${paint('✓', CLI_ANSI.emerald, useColor)} Asset importé : ${paint(`${a?.tenant ?? tenant}/${a?.assetPath ?? filePath}`, CLI_ANSI.cyan, useColor)} ${paint(`(${a?.sizeBytes ?? 0} o${a?.companionNotePath ? ` · fiche ${a.companionNotePath}` : ''}${a?.commitHash ? ` · ${a.commitHash.slice(0, 7)}` : ''})`, CLI_ANSI.gray, useColor)}`,
+    );
     return;
   }
 
@@ -1474,10 +1498,11 @@ export async function handleBradKbCommand(
       const summary = Array.from(scan.findings.values())
         .map((f) => `${f.label} (x${f.count})`)
         .join(', ');
-      throw new KbError(
+      const dlpErr = new KbError(
         'DLP_BLOCKED',
         `Pré-vol DLP local : ingestion bloquée avant envoi réseau (${summary}).`,
       );
+      throw new KbError('DLP_BLOCKED', formatDlpRecoveryAdvice(dlpErr), 422);
     }
 
     const baseName = path.basename(abs, ext).replace(/[^a-zA-Z0-9._-]/g, '-').toLowerCase();
@@ -1499,14 +1524,22 @@ export async function handleBradKbCommand(
       '',
     ].join('\n');
 
-    const res = await client.callTool<{ tenant: string; path: string; commitHash: string }>('kb_write', {
-      tenant,
-      path: inboxPath,
-      zone: 'inbox',
-      content: structured,
-      message: `ingest: ${path.basename(abs)}`,
-      source: path.basename(abs),
-    });
+    let res: { tenant: string; path: string; commitHash: string };
+    try {
+      res = await client.callTool<{ tenant: string; path: string; commitHash: string }>('kb_write', {
+        tenant,
+        path: inboxPath,
+        zone: 'inbox',
+        content: structured,
+        message: `ingest: ${path.basename(abs)}`,
+        source: path.basename(abs),
+      });
+    } catch (err) {
+      if (err instanceof KbError && err.code === 'DLP_BLOCKED') {
+        throw new KbError('DLP_BLOCKED', formatDlpRecoveryAdvice(err), 422, err.details);
+      }
+      throw err;
+    }
     if (asJson) {
       console.log(JSON.stringify(res, null, 2));
       return;
@@ -1590,8 +1623,19 @@ export async function handleBradKbCommand(
     if (!docPath || !commitHash) {
       throw new Error('Usage : brad kb rollback <chemin> -t <tenant> --commit <hash>');
     }
-    const res = await client.callTool('kb_rollback', { tenant, path: docPath, commitHash });
-    console.log(JSON.stringify(res, null, 2));
+    const res = await client.callTool<{
+      tenant: string;
+      path: string;
+      restoredFromCommit: string;
+      newCommitHash: string;
+    }>('kb_rollback', { tenant, path: docPath, commitHash });
+    if (asJson) {
+      console.log(JSON.stringify(res, null, 2));
+      return;
+    }
+    console.log(
+      `  ${paint('✓', CLI_ANSI.emerald, useColor)} Restauré : ${paint(`${res.tenant}/${res.path}`, CLI_ANSI.cyan, useColor)} depuis ${paint(res.restoredFromCommit.slice(0, 7), CLI_ANSI.amber, useColor)} ${paint(`(commit ${res.newCommitHash.slice(0, 7)})`, CLI_ANSI.gray, useColor)}`,
+    );
     return;
   }
 
@@ -1636,13 +1680,29 @@ export async function handleBradKbCommand(
     if (!['create', 'archive', 'unarchive', 'purge'].includes(op) || !slug) {
       throw new Error('Usage : brad kb tenant <create|archive|unarchive|purge> <slug> [--label <nom>] [--confirm]');
     }
-    const res = await client.callTool('kb_tenant_manage', {
+    const res = await client.callTool<Record<string, unknown>>('kb_tenant_manage', {
       op,
       tenant: slug,
       label: parseFlag(rest, ['--label']),
       confirmPurge: hasFlag(rest, ['--confirm']),
     });
-    console.log(JSON.stringify(res, null, 2));
+    if (asJson) {
+      console.log(JSON.stringify(res, null, 2));
+      return;
+    }
+    if (op === 'purge') {
+      console.log(
+        `  ${paint('✓', CLI_ANSI.emerald, useColor)} Purge RGPD terminée pour "${String(res.tenant ?? slug)}" : ${String(res.removedFiles ?? 0)} doc(s), ${String(res.removedAssets ?? 0)} asset(s), ${String(res.removedIndexEntries ?? 0)} entrée(s) FTS5 supprimés (zéro résidu).`,
+      );
+    } else if (op === 'archive' || op === 'unarchive') {
+      console.log(
+        `  ${paint('✓', CLI_ANSI.emerald, useColor)} Tenant "${String(res.slug ?? slug)}" ${op === 'archive' ? 'archivé (lecture seule)' : 'désarchivé (actif)'}.`,
+      );
+    } else {
+      console.log(
+        `  ${paint('✓', CLI_ANSI.emerald, useColor)} Tenant "${String(res.slug ?? slug)}" créé (verified/inbox/assets + INDEX.md prêts).`,
+      );
+    }
     return;
   }
 

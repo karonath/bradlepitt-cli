@@ -768,3 +768,129 @@ test('Production hardening: kb_delete + rollback, network 0.0.0.0 guard, FTS5 au
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('Hybrid search (BM25 + trigrams + concepts), ingest DLP advice, and human-readable push/rollback/tenant CLI output', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const tmpRoot = makeTempDir('brad-kb-polish-');
+  const stateDir = path.join(tmpRoot, 'state');
+  const hubDir = path.join(tmpRoot, 'hub');
+  const cliPath = path.resolve(process.cwd(), 'dist', 'src', 'cli.js');
+  const port = 44200 + Math.floor(Math.random() * 1000);
+  const env = { ...process.env, BRAD_STATE_DIR: stateDir };
+
+  try {
+    // 1. Démarrer un hub local en arrière-plan
+    const startRes = spawnSync(
+      process.execPath,
+      [cliPath, 'kb', 'start', hubDir, '--tenants', 'client-finops', '--port', String(port)],
+      { encoding: 'utf8', env, timeout: 15_000 },
+    );
+    assert.equal(startRes.status, 0, `brad kb start failed: ${startRes.stderr}`);
+
+    // 2. brad kb write --file pour la fiche FinOps + brad kb push pour l'asset (sortie lisible par défaut)
+    const finopsFile = path.join(tmpRoot, 'finops-note.md');
+    fs.writeFileSync(
+      finopsFile,
+      [
+        '---',
+        'title: Dérive FinOps EC2',
+        'tags: [finops, aws]',
+        '---',
+        '# Alerte coût EC2',
+        'Dérive budget observée : cost_eur_month = 18400 sur les instances m6i non réservées.',
+      ].join('\n'),
+      'utf8',
+    );
+    const writeRes = spawnSync(
+      process.execPath,
+      [cliPath, 'kb', 'write', 'verified/architecture/finops-note.md', '-t', 'client-finops', '--file', finopsFile],
+      { encoding: 'utf8', env, timeout: 10_000 },
+    );
+    assert.equal(writeRes.status, 0, `brad kb write failed: ${writeRes.stderr}`);
+    assert.match(writeRes.stdout, /Créé/);
+
+    const assetFile = path.join(tmpRoot, 'schema.svg');
+    fs.writeFileSync(assetFile, '<svg xmlns="http://www.w3.org/2000/svg"></svg>', 'utf8');
+    const pushRes = spawnSync(
+      process.execPath,
+      [cliPath, 'kb', 'push', assetFile, '-t', 'client-finops'],
+      { encoding: 'utf8', env, timeout: 10_000 },
+    );
+    assert.equal(pushRes.status, 0, `brad kb push failed: ${pushRes.stderr}`);
+    assert.match(pushRes.stdout, /Asset importé/);
+    assert.ok(!pushRes.stdout.trim().startsWith('{'), 'brad kb push ne doit pas afficher de JSON brut par défaut');
+
+    // 3. Recherche hybride : requête synonymique sans recouvrement lexical exact
+    const searchRes = spawnSync(
+      process.execPath,
+      [cliPath, 'kb', 'search', 'facture abonnement mensuel', '-t', 'client-finops', '--json'],
+      { encoding: 'utf8', env, timeout: 10_000 },
+    );
+    assert.equal(searchRes.status, 0, `brad kb search failed: ${searchRes.stderr}`);
+    const searchData = JSON.parse(searchRes.stdout) as { hits: Array<{ path: string; score: number }> };
+    assert.ok(
+      searchData.hits.some((h) => h.path === 'verified/architecture/finops-note.md'),
+      `La recherche hybride doit trouver finops-note.md sur "facture abonnement mensuel" (hits=${JSON.stringify(searchData.hits)})`,
+    );
+
+    // 4. brad kb ingest sur un fichier contenant un secret -> bloqué + solutions proposées par Brad
+    const secretFile = path.join(tmpRoot, 'leak.md');
+    fs.writeFileSync(secretFile, 'Note temporaire avec clé AKIAIOSFODNN7EXAMPLE dedans.\n', 'utf8');
+    const ingestRes = spawnSync(
+      process.execPath,
+      [cliPath, 'kb', 'ingest', secretFile, '-t', 'client-finops'],
+      { encoding: 'utf8', env, timeout: 10_000 },
+    );
+    assert.notEqual(ingestRes.status, 0, 'brad kb ingest doit bloquer un fichier contenant une clé AWS');
+    assert.match(ingestRes.stderr, /Solutions proposées par Brad/);
+
+    // 5. brad kb rollback : sortie lisible par défaut
+    const histRes = spawnSync(
+      process.execPath,
+      [cliPath, 'kb', 'history', '-t', 'client-finops', '--path', 'verified/architecture/finops-note.md', '--json'],
+      { encoding: 'utf8', env, timeout: 10_000 },
+    );
+    assert.equal(histRes.status, 0, `brad kb history failed: ${histRes.stderr}`);
+    const entries = (JSON.parse(histRes.stdout) as { entries: Array<{ shortHash: string }> }).entries;
+    assert.ok(entries.length >= 1);
+    const rbRes = spawnSync(
+      process.execPath,
+      [
+        cliPath,
+        'kb',
+        'rollback',
+        'verified/architecture/finops-note.md',
+        '-t',
+        'client-finops',
+        '--commit',
+        entries[0]!.shortHash,
+      ],
+      { encoding: 'utf8', env, timeout: 10_000 },
+    );
+    assert.equal(rbRes.status, 0, `brad kb rollback failed: ${rbRes.stderr}`);
+    assert.match(rbRes.stdout, /Restauré/);
+    assert.ok(!rbRes.stdout.trim().startsWith('{'), 'brad kb rollback ne doit pas afficher de JSON brut par défaut');
+
+    // 6. brad kb tenant create + purge : sortie lisible par défaut
+    const createTenantRes = spawnSync(
+      process.execPath,
+      [cliPath, 'kb', 'tenant', 'create', 'client-ephemere'],
+      { encoding: 'utf8', env, timeout: 10_000 },
+    );
+    assert.equal(createTenantRes.status, 0, `brad kb tenant create failed: ${createTenantRes.stderr}`);
+    assert.match(createTenantRes.stdout, /Tenant "client-ephemere" créé/);
+    assert.ok(!createTenantRes.stdout.trim().startsWith('{'));
+
+    const purgeTenantRes = spawnSync(
+      process.execPath,
+      [cliPath, 'kb', 'tenant', 'purge', 'client-ephemere', '--confirm'],
+      { encoding: 'utf8', env, timeout: 10_000 },
+    );
+    assert.equal(purgeTenantRes.status, 0, `brad kb tenant purge failed: ${purgeTenantRes.stderr}`);
+    assert.match(purgeTenantRes.stdout, /Purge RGPD terminée/);
+    assert.ok(!purgeTenantRes.stdout.trim().startsWith('{'));
+  } finally {
+    spawnSync(process.execPath, [cliPath, 'kb', 'stop'], { env, timeout: 5_000 });
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});

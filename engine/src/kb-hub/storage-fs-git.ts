@@ -142,6 +142,83 @@ function buildSafeFtsQuery(rawQuery: string): string {
   return unique.map((t) => `"${t.replace(/"/g, '')}"*`).join(' OR ');
 }
 
+/**
+ * Groupes de concepts métier/cloud génériques (0 dépendance, 0 $) permettant à la couche hybride
+ * de rapprocher une requête conceptuelle/synonyme (ex. "facture" <-> "finops" / "cost" / "budget")
+ * même sans moteur d'embeddings externe.
+ */
+const CONCEPT_GROUPS: readonly string[][] = [
+  ['facture', 'facturation', 'cout', 'couts', 'cost', 'finops', 'budget', 'prix', 'depense', 'abonnement', 'billing'],
+  ['auth', 'authentification', 'oidc', 'oauth', 'sso', 'iam', 'identite', 'jwt', 'token', 'entra', 'okta'],
+  ['securite', 'security', 'dlp', 'secret', 'fuite', 'rgpd', 'gdpr', 'conformite', 'audit', 'iso', 'chiffrement', 'kms'],
+  ['reunion', 'meeting', 'transcript', 'compte', 'rendu', 'synchro', 'atelier', 'decision'],
+  ['deploiement', 'deploy', 'docker', 'conteneur', 'container', 'lambda', 'ecs', 'fargate', 'kubernetes', 'terraform', 'infra', 'cloud'],
+  ['architecture', 'archi', 'schema', 'design', 'migration', 'multi', 'tenant', 'distribue', 'ha', 'resilience'],
+  ['recherche', 'search', 'grep', 'rag', 'index', 'fts', 'vector', 'semantique', 'connaissance', 'knowledge'],
+];
+
+const TOKEN_TO_CONCEPTS = new Map<string, string[]>();
+CONCEPT_GROUPS.forEach((group, idx) => {
+  const conceptTag = `c:${idx}`;
+  for (const term of group) {
+    const existing = TOKEN_TO_CONCEPTS.get(term) ?? [];
+    existing.push(conceptTag);
+    TOKEN_TO_CONCEPTS.set(term, existing);
+  }
+});
+
+function normalizeTokensForHybrid(text: string): string[] {
+  return text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter((w) => w.length >= 2);
+}
+
+function buildHybridSparseVector(text: string): Record<string, number> {
+  const tokens = normalizeTokensForHybrid(text);
+  const counts: Record<string, number> = {};
+  const add = (k: string, w: number) => {
+    counts[k] = (counts[k] ?? 0) + w;
+  };
+  for (let i = 0; i < tokens.length; i += 1) {
+    const tok = tokens[i];
+    add(`w:${tok}`, 2.0);
+    // Trigrammes de caractères (capte les racines morphologiques : chiffrer <-> chiffrage, facture <-> facturation)
+    if (tok.length >= 4) {
+      const padded = `_${tok}_`;
+      for (let j = 0; j <= padded.length - 3; j += 1) {
+        add(`g:${padded.slice(j, j + 3)}`, 0.65);
+      }
+    }
+    const concepts = TOKEN_TO_CONCEPTS.get(tok);
+    if (concepts) {
+      for (const c of concepts) add(c, 2.2);
+    }
+  }
+  let normSq = 0;
+  for (const v of Object.values(counts)) normSq += v * v;
+  const norm = Math.sqrt(normSq);
+  if (norm === 0) return {};
+  const top = Object.entries(counts)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 220);
+  const out: Record<string, number> = {};
+  for (const [k, v] of top) out[k] = v / norm;
+  return out;
+}
+
+function cosineSparseVec(a: Record<string, number>, b: Record<string, number>): number {
+  let dot = 0;
+  for (const k of Object.keys(a)) {
+    if (b[k] !== undefined) dot += a[k] * b[k];
+  }
+  return dot;
+}
+
 function buildExcerpt(content: string, query: string, maxLen = 320): string {
   const compact = content.replace(/\s+/g, ' ').trim();
   if (compact.length <= maxLen) return compact;
@@ -923,7 +1000,8 @@ export class FsGitKbStorageAdapter implements KbStorageAdapter {
     const limit = Math.max(1, Math.min(30, options.limit ?? 8));
     const zone = options.zone ?? 'all';
 
-    const rows =
+    // 1. Score lexical FTS5 BM25
+    const ftsRows =
       zone === 'all'
         ? (db
             .prepare(
@@ -934,7 +1012,7 @@ export class FsGitKbStorageAdapter implements KbStorageAdapter {
                ORDER BY rank ASC
                LIMIT ?`,
             )
-            .all(ftsQuery, slug, limit) as Array<{
+            .all(ftsQuery, slug, limit * 2) as Array<{
             tenant: string;
             rel_path: string;
             zone: 'verified' | 'inbox' | 'root';
@@ -950,7 +1028,7 @@ export class FsGitKbStorageAdapter implements KbStorageAdapter {
                ORDER BY rank ASC
                LIMIT ?`,
             )
-            .all(ftsQuery, slug, zone, limit) as Array<{
+            .all(ftsQuery, slug, zone, limit * 2) as Array<{
             tenant: string;
             rel_path: string;
             zone: 'verified' | 'inbox' | 'root';
@@ -958,13 +1036,57 @@ export class FsGitKbStorageAdapter implements KbStorageAdapter {
             rank: number;
           }>);
 
-    return rows.map((r) => ({
-      tenant: r.tenant,
-      path: r.rel_path,
-      zone: r.zone,
-      score: Number((1 / (1 + Math.abs(Number(r.rank) || 0))).toFixed(4)),
-      excerpt: buildExcerpt(r.content, query),
-    }));
+    const bm25Scores = new Map<string, { row: (typeof ftsRows)[number]; score: number }>();
+    for (const r of ftsRows) {
+      bm25Scores.set(r.rel_path, {
+        row: r,
+        score: 1 / (1 + Math.abs(Number(r.rank) || 0)),
+      });
+    }
+
+    // 2. Score hybride (trigrammes morphologiques + concepts métier) pour rattraper synonymes & variantes
+    const queryVec = buildHybridSparseVector(query);
+    const allTenantRows =
+      zone === 'all'
+        ? (db
+            .prepare(
+              `SELECT tenant, rel_path, zone, content FROM kb_docs WHERE tenant = ?`,
+            )
+            .all(slug) as Array<{
+            tenant: string;
+            rel_path: string;
+            zone: 'verified' | 'inbox' | 'root';
+            content: string;
+          }>)
+        : (db
+            .prepare(
+              `SELECT tenant, rel_path, zone, content FROM kb_docs WHERE tenant = ? AND zone = ?`,
+            )
+            .all(slug, zone) as Array<{
+            tenant: string;
+            rel_path: string;
+            zone: 'verified' | 'inbox' | 'root';
+            content: string;
+          }>);
+
+    const merged: KbSearchHit[] = [];
+    for (const doc of allTenantRows) {
+      const bm25 = bm25Scores.get(doc.rel_path)?.score ?? 0;
+      const docVec = buildHybridSparseVector(`${doc.rel_path} ${doc.content.slice(0, 12_000)}`);
+      const sim = cosineSparseVec(queryVec, docVec);
+      // Ignore les documents sans match lexical ni proximité sémantique/morphologique suffisante
+      if (bm25 === 0 && sim < 0.14) continue;
+      const combined = bm25 > 0 ? 0.65 * bm25 + 0.35 * sim : sim * 0.85;
+      merged.push({
+        tenant: doc.tenant,
+        path: doc.rel_path,
+        zone: doc.zone,
+        score: Number(combined.toFixed(4)),
+        excerpt: buildExcerpt(doc.content, query),
+      });
+    }
+
+    return merged.sort((a, b) => b.score - a.score).slice(0, limit);
   }
 
   async history(
